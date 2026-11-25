@@ -76,6 +76,7 @@ test.describe('Resume destination — sections', () => {
 test.describe('Resume destination — pill matrix (when skills seeded)', () => {
   test('pill matrix renders with banded skills', async ({ page }) => {
     // Override with a skills response that has actual data
+    await mockPublicApi(page);
     await page.route('**/api/skills', (route) =>
       route.fulfill({
         json: [

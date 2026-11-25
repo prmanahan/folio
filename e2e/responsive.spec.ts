@@ -103,6 +103,10 @@ for (const viewport of viewports) {
 }
 
 test.describe('Responsive — mobile breadcrumb collapse', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockPublicApi(page);
+  });
+
   test('breadcrumb collapses to back link on mobile for nested pages', async ({ page }) => {
     // Use mobile viewport
     await page.setViewportSize({ width: 375, height: 812 });
