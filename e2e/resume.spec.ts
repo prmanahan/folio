@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockPublicApi } from './fixtures';
+import { mockPublicApi, SEEDED_SKILLS } from './fixtures';
 
 /**
  * E2E tests for the /resume destination (Phase 1.5 Amendment).
@@ -79,10 +79,10 @@ test.describe('Resume destination — pill matrix (when skills seeded)', () => {
     await page.route('**/api/skills', (route) =>
       route.fulfill({
         json: [
-          { skill_name: 'Rust', category: 'strong', sort_order: 1 },
-          { skill_name: 'TypeScript', category: 'strong', sort_order: 2 },
-          { skill_name: 'Python', category: 'moderate', sort_order: 3 },
-          { skill_name: 'Go', category: 'gap', sort_order: 4 },
+          { id: 1, skill_name: 'Rust', category: 'strong', years_experience: 5, last_used: '2026' },
+          { id: 2, skill_name: 'TypeScript', category: 'strong', years_experience: 6, last_used: '2026' },
+          { id: 3, skill_name: 'Python', category: 'moderate', years_experience: 4, last_used: '2025' },
+          { id: 4, skill_name: 'Go', category: 'gap', years_experience: 0, last_used: '' },
         ],
       })
     );
@@ -183,27 +183,28 @@ test.describe('Resume destination — breadcrumb', () => {
 
 test.describe('Resume destination — skeleton', () => {
   test('shows aria-busy container while loading', async ({ page }) => {
-    // Slow the API to catch loading state
+    // Every call the page makes is mocked; the skills answer is held until the assertion has run,
+    // so the loading state is on screen for exactly as long as the test needs (no timer, no race).
+    // (Root cause of the earlier 6/6 failure: /api/experience and /api/education were unmocked, so
+    // with no backend they failed at once, Promise.all rejected, and the page left its loading
+    // state for the error state before the delayed skills answer arrived.)
+    await mockPublicApi(page);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
     await page.route('**/api/skills', async (route) => {
-      await new Promise((r) => setTimeout(r, 2000));
-      await route.continue();
+      await held;
+      await route.fulfill({ json: SEEDED_SKILLS });
     });
-    await page.route('**/api/profile', (route) =>
-      route.fulfill({
-        json: {
-          name: 'Alex Rivera',
-          title: 'Software Architect',
-          pitch_short: 'Test pitch.',
-          pitch_long: 'Test pitch long.',
-          availability_status: 'open',
-        },
-      })
-    );
-    await page.route('**/api/links', (route) => route.fulfill({ json: [] }));
     await page.goto('/resume');
-    // During load, the loading container should appear with aria-busy
-    const loadingEl = page.locator('[aria-busy="true"]');
-    await expect(loadingEl).toBeVisible({ timeout: 3000 });
+    try {
+      // During load, the loading container should appear with aria-busy
+      await expect(page.locator('[aria-busy="true"]')).toBeVisible({ timeout: 10000 });
+    } finally {
+      release();
+    }
+    // Once the held answer lands, the loading state is replaced by the sections
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 10000 });
+    await expect(page.locator('[data-testid="resume-section-skills"]')).toBeVisible();
   });
 });
 
