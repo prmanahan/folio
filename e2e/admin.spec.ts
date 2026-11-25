@@ -67,7 +67,7 @@ test.describe('Admin — dashboard', () => {
   });
 
   test('dashboard shows content count cards', async ({ page }) => {
-    // Wait for counts to load, then every card shows the number the mock served (3/0/1/3/2/1/4)
+    // Wait for counts to load, then every card shows the number the mock served (3/0/5/7/11/13/17, all distinct)
     await expect(page.getByText('Loading…')).toHaveCount(0, { timeout: 10000 });
     await expectDashboardCards(page);
   });
