@@ -77,9 +77,9 @@ What green means, per surface. CI is GitHub Actions: `test.yml` on PRs to `main`
 - **Frontend:** from `frontend/`, `npm run check` (svelte-kit sync + svelte-check) and `npm run test:unit` (vitest run). CI runs both, plus `npm run build` and `cargo test --workspace`. `just check` and `just test` are cargo only.
 - **Playwright runs in no CI job.** Two separate suites:
   - `npm run test:e2e` from `frontend/` runs `frontend/e2e/ai-pane.spec.ts` only, chromium.
-  - `just e2e` from the root runs `playwright.config.ts` over `e2e/` (7 specs plus `fixtures.ts`) on chromium, firefox and webkit. One spec: `npx playwright test e2e/<file>`.
+  - `just e2e` from the root runs `playwright.config.ts` over `e2e/` (9 specs plus `fixtures.ts`) on chromium, firefox and webkit. One spec: `npx playwright test e2e/<file>`.
   - Both start Vite on :5173 themselves (`webServer`); Vite proxies `/api` to the backend on :3000. :8080 is the Fly/Docker port, not the e2e target.
-  - Every spec runs against mocked API routes and needs no backend; an auto fixture in `e2e/fixtures.ts` fails any test whose page calls an unmocked `/api/*` route.
+  - Every spec in the root `e2e/` suite runs against mocked API routes and needs no backend; an auto fixture in `e2e/fixtures.ts` fails any test whose page calls an unmocked `/api/*` route while the test runs, and a `globalSetup` in `playwright.config.ts` fails the run if a spec imports `test` from `@playwright/test` instead of `./fixtures`. `frontend/e2e/ai-pane.spec.ts` is not guarded.
   - `e2e/accessibility.spec.ts` runs axe with a mocked API and fires in no automated gate.
 </gates>
 

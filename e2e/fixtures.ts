@@ -8,7 +8,9 @@
  * Every spec imports `test` and `expect` from here, not from `@playwright/test`. `test` carries an
  * auto fixture that registers a catch-all `**\/api/**` route first (so every specific mock, registered
  * later, wins), answers any call that reaches it with 599, and fails the test after it ends, naming
- * the calls. An unmocked `/api/*` call can no longer pass silently.
+ * the calls. An unmocked `/api/*` call made while the test runs can no longer pass silently (a call
+ * the page makes after the test body ends is not seen). `e2e/global-setup.ts` fails the run if a
+ * spec imports a value from `@playwright/test` instead, which would skip the guard.
  *
  * SEEDED_PROFILE and SEEDED_LINKS are pinned to the seeded DB ("Alex Rivera"); changes to the seed
  * data require updating them. SEEDED_EXPERIENCE, SEEDED_EDUCATION and SEEDED_FAQ_SUGGESTIONS are
@@ -147,7 +149,8 @@ type SkillRow = {
 
 /** Dashboard counts the mock serves (DashboardCounts, libs/site-core/routes/admin/dashboard.rs); `skills` is the store size. */
 export function dashboardCounts(skills: number) {
-  return { experiences: 3, skills, education: 1, links: 3, faq_responses: 2, gaps_weaknesses: 1, ai_instructions: 4 };
+  // Seven distinct values (skills is the store size, 0 when fresh), so two cards swapped cannot pass unseen.
+  return { experiences: 3, skills, education: 5, links: 7, faq_responses: 11, gaps_weaknesses: 13, ai_instructions: 17 };
 }
 
 /** Card label and DashboardCounts key, in the order the dashboard page renders them (frontend/src/routes/admin/+page.svelte). */
@@ -187,7 +190,8 @@ function skillInputError(body: unknown): string | null {
 /**
  * Mock the admin API: login (accepts only FAKE_ADMIN_PASSWORD, else 401 `{"error": ...}`), logout, dashboard
  * counts, and an in-memory skills CRUD whose POST and PUT bodies are validated against SkillInput (422 on
- * mismatch, as the real Json extractor answers). State is per call, so each test gets a fresh store;
+ * mismatch, like the real Json extractor; the mock does not check Content-Type, which the real one would
+ * reject with 415). State is per call, so each test gets a fresh store;
  * `lastBody` is the last skill body accepted. Any other admin call is passed on with `fallback()` to the
  * unmocked-call guard, which records it and fails the test.
  */
@@ -228,19 +232,20 @@ export async function mockAdminApi(page: Page): Promise<AdminStore> {
       const body = req.postDataJSON();
       const bad = skillInputError(body);
       if (bad) return route.fulfill({ status: 422, body: `Failed to deserialize the JSON body: ${bad}` });
-      store.lastBody = body;
       if (method === 'POST') {
+        store.lastBody = body;
         const row: SkillRow = { id: nextId++, created_at: '2026-01-01T00:00:00Z', ...body };
         store.skills.push(row);
         return route.fulfill({ status: 201, json: row });
       }
+      const idx = store.skills.findIndex((s) => s.id === Number(skillId![1]));
+      if (idx < 0) return route.fulfill({ status: 404, json: { error: 'Not found' } });
+      store.lastBody = body; // only a body that was accepted and applied is recorded
+      store.skills[idx] = { ...store.skills[idx], ...body };
+      return route.fulfill({ json: store.skills[idx] });
     }
     const idx = store.skills.findIndex((s) => s.id === Number(skillId![1]));
     if (idx < 0) return route.fulfill({ status: 404, json: { error: 'Not found' } });
-    if (method === 'PUT') {
-      store.skills[idx] = { ...store.skills[idx], ...(store.lastBody as object) };
-      return route.fulfill({ json: store.skills[idx] });
-    }
     store.skills.splice(idx, 1);
     return route.fulfill({ status: 204 });
   });

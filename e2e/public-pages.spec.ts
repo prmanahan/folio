@@ -1,4 +1,4 @@
-import { test, expect, mockPublicApi,PROFILE_NAME, PROFILE_INITIALS, SEEDED_PROFILE, SEEDED_LINKS, SEEDED_SKILLS } from './fixtures';
+import { test, expect, mockPublicApi, PROFILE_NAME, PROFILE_INITIALS, SEEDED_PROFILE } from './fixtures';
 
 test.describe('Public pages — home (hub layout)', () => {
   test.beforeEach(async ({ page }) => {
@@ -81,8 +81,6 @@ test.describe('Public pages — home (hub layout)', () => {
       await held;
       await route.fulfill({ json: SEEDED_PROFILE });
     });
-    await page.route('**/api/links', (route) => route.fulfill({ json: SEEDED_LINKS }));
-    await page.route('**/api/skills', (route) => route.fulfill({ json: SEEDED_SKILLS }));
     await page.goto('/');
     const skeletonCard = page.locator('[data-testid="skeleton-card-articles"]');
     try {
@@ -93,13 +91,13 @@ test.describe('Public pages — home (hub layout)', () => {
     } finally {
       release();
     }
+    // Once the held answer lands, the loading state clears
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 10000 });
   });
 
   // R-26 (BM-PW-4): the hub-error fallback shows the same link (no testid; found by role).
   test('Articles link in the hub-error fallback links to the blog in a new tab', async ({ page }) => {
     await page.route('**/api/profile', (route) => route.fulfill({ status: 500, json: { error: 'down' } }));
-    await page.route('**/api/links', (route) => route.fulfill({ json: SEEDED_LINKS }));
-    await page.route('**/api/skills', (route) => route.fulfill({ json: SEEDED_SKILLS }));
     await page.goto('/');
     const fallback = page.locator('.hub-error');
     await expect(fallback).toBeVisible({ timeout: 10000 });

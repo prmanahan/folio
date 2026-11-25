@@ -126,6 +126,8 @@ test.describe('Accessibility — home page', () => {
     } finally {
       release();
     }
+    // Once the held answer lands, the loading state clears
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 10000 });
   });
 
   test('breadcrumb on inner pages has correct ARIA', async ({ page }) => {

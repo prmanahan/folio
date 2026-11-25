@@ -4,9 +4,11 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 30000,
   retries: 0,
-  // Run sequentially (1 worker). Every spec mocks its `/api/*` calls, so no backend rate limiter is
-  // involved; the worker count is kept as it was.
+  // 1 worker. The original reason (the backend rate limiter) no longer applies, since every spec mocks
+  // its `/api/*` calls; no other reason is known. Whether more workers are safe has not been measured.
   workers: 1,
+  // Fails the run if a spec imports `test` from '@playwright/test' and so skips the unmocked-/api guard.
+  globalSetup: './e2e/global-setup.ts',
   reporter: [['html', { open: 'never' }], ['list']],
   use: {
     baseURL: 'http://localhost:5173',
