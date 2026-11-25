@@ -32,6 +32,14 @@ test.describe('AI chat pane', () => {
   });
 
   test('sending a message does not crash the app', async ({ page }) => {
+    // The chat endpoint is mocked (same SSE shape as the typed-event suite below): no backend.
+    await page.route('**/api/chat', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: 'data: Peter has a long background.\n\ndata: [DONE]\n\n',
+      })
+    );
     await page.getByRole('button', { name: /ask ai/i }).click();
 
     const textarea = page.getByPlaceholder(/type your transmission/i);

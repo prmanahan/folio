@@ -78,6 +78,7 @@ test.describe('Public pages — home (hub layout)', () => {
   test('Articles card in the loading skeleton links to the blog in a new tab', async ({ page }) => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
+    await mockPublicApi(page); // the layout's other calls; the profile route below overrides
     await page.route('**/api/profile', async (route) => {
       await held;
       await route.fulfill({ json: SEEDED_PROFILE });
@@ -98,6 +99,7 @@ test.describe('Public pages — home (hub layout)', () => {
 
   // R-26 (BM-PW-4): the hub-error fallback shows the same link (no testid; found by role).
   test('Articles link in the hub-error fallback links to the blog in a new tab', async ({ page }) => {
+    await mockPublicApi(page); // the layout's other calls; the profile route below overrides
     await page.route('**/api/profile', (route) => route.fulfill({ status: 500, json: { error: 'down' } }));
     await page.route('**/api/links', (route) => route.fulfill({ json: SEEDED_LINKS }));
     await page.route('**/api/skills', (route) => route.fulfill({ json: SEEDED_SKILLS }));
@@ -184,6 +186,10 @@ test.describe('Public pages — home (hub layout)', () => {
 });
 
 test.describe('Public pages — inner pages breadcrumb', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockPublicApi(page);
+  });
+
   test('PM monogram links to home from inner page', async ({ page }) => {
     await page.goto('/projects');
     const monogram = page.getByRole('link', { name: 'Home' });

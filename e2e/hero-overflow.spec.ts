@@ -16,6 +16,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { mockPublicApi } from './fixtures';
 
 // pitch_long is the actual 700+ char pitch from peter.manahan.io captured
 // 2026-04-13. pitch_short is a representative ≤280-char tweet-length pitch
@@ -52,6 +53,8 @@ const LIVE_SKILLS = [
 ];
 
 async function mockLiveProfile(page: Page) {
+  // The layout's other calls (faq suggestions etc.) first, then the live data on top.
+  await mockPublicApi(page);
   await page.route('**/api/profile', (route) => route.fulfill({ json: LIVE_PROFILE }));
   await page.route('**/api/links', (route) => route.fulfill({ json: LIVE_LINKS }));
   await page.route('**/api/skills', (route) => route.fulfill({ json: LIVE_SKILLS }));
