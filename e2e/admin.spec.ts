@@ -1,41 +1,36 @@
-import { test, expect, type Page } from '@playwright/test';
-
-const ADMIN_PASSWORD = 'changeme';
+import { test, expect } from '@playwright/test';
+import { FAKE_ADMIN_PASSWORD, mockAdminApi, seedAdminSession } from './fixtures';
 
 /**
- * Login via API and set token in localStorage, then navigate.
- * This avoids UI login dependencies for tests that just need authenticated state.
+ * Admin UI e2e. The admin API is mocked (`mockAdminApi` in fixtures.ts): no backend, no real
+ * ADMIN_PASSWORD, no token. Each test builds its own state; none depends on another.
  */
-async function loginViaApi(page: Page, goto = '/admin') {
-  const resp = await page.request.post('/api/admin/login', {
-    data: { password: ADMIN_PASSWORD },
-    headers: { 'Content-Type': 'application/json' },
-  });
-  expect(resp.ok()).toBeTruthy();
-  const { token, expires_at } = await resp.json();
 
-  // Navigate first so we have the right origin, then set localStorage
-  await page.goto('/admin/login');
-  await page.evaluate(({ token, expires_at }) => {
-    localStorage.setItem('admin_token', token);
-    localStorage.setItem('admin_token_expires', expires_at);
-  }, { token, expires_at });
+const SKILL = {
+  skill_name: 'Seeded Skill', category: 'Testing', years_experience: 2, last_used: '2026',
+  self_rating: 3, evidence: '', honest_notes: '',
+};
 
-  await page.goto(goto);
+function seedSkill(store: Awaited<ReturnType<typeof mockAdminApi>>, name = SKILL.skill_name) {
+  store.skills.push({ id: 100, created_at: '2026-01-01T00:00:00Z', ...SKILL, skill_name: name });
 }
 
 test.describe('Admin — authentication', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockAdminApi(page);
+  });
+
   test('login page loads', async ({ page }) => {
     await page.goto('/admin/login');
-    await expect(page.getByRole('heading', { name: /admin login/i })).toBeVisible();
+    await expect(page.getByText('Portfolio Admin')).toBeVisible();
     await expect(page.getByPlaceholder(/password/i)).toBeVisible();
-    await expect(page.getByRole('button', { name: /login/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
   });
 
   test('login with correct password succeeds and redirects to dashboard', async ({ page }) => {
     await page.goto('/admin/login');
-    await page.getByPlaceholder(/password/i).fill(ADMIN_PASSWORD);
-    await page.getByRole('button', { name: /login/i }).click();
+    await page.getByPlaceholder(/password/i).fill(FAKE_ADMIN_PASSWORD);
+    await page.getByRole('button', { name: /sign in/i }).click();
     await expect(page).toHaveURL('/admin', { timeout: 10000 });
     await expect(page.getByRole('heading', { name: /dashboard/i })).toBeVisible({ timeout: 10000 });
   });
@@ -43,12 +38,10 @@ test.describe('Admin — authentication', () => {
   test('login with wrong password shows error', async ({ page }) => {
     await page.goto('/admin/login');
     await page.getByPlaceholder(/password/i).fill('wrongpassword');
-    await page.getByRole('button', { name: /login/i }).click();
-    // Should stay on login page and show an error
+    await page.getByRole('button', { name: /sign in/i }).click();
+    // Should stay on login page and show the server's rejection
     await expect(page).toHaveURL('/admin/login');
-    // Error alert should appear
-    const errorEl = page.locator('.alert-error');
-    await expect(errorEl).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(/invalid password/i)).toBeVisible({ timeout: 5000 });
   });
 
   test('accessing /admin without auth redirects to login', async ({ page }) => {
@@ -59,7 +52,7 @@ test.describe('Admin — authentication', () => {
   });
 
   test('logout works', async ({ page }) => {
-    await loginViaApi(page, '/admin');
+    await seedAdminSession(page, '/admin');
     await expect(page.getByRole('heading', { name: /dashboard/i })).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: /logout/i }).click();
     await expect(page).toHaveURL(/\/admin\/login/, { timeout: 10000 });
@@ -68,16 +61,17 @@ test.describe('Admin — authentication', () => {
 
 test.describe('Admin — dashboard', () => {
   test.beforeEach(async ({ page }) => {
-    await loginViaApi(page, '/admin');
+    await mockAdminApi(page);
+    await seedAdminSession(page, '/admin');
     await expect(page.getByRole('heading', { name: /dashboard/i })).toBeVisible({ timeout: 10000 });
   });
 
   test('dashboard shows content count cards', async ({ page }) => {
-    // Wait for counts to load (spinner disappears)
-    await expect(page.locator('.loading-spinner')).toHaveCount(0, { timeout: 10000 });
-    // Should have multiple stat cards
-    const cards = page.locator('.card');
-    await expect(cards).not.toHaveCount(0);
+    // Wait for counts to load, then every count card is present
+    await expect(page.getByText('Loading…')).toHaveCount(0, { timeout: 10000 });
+    for (const label of ['Experience', 'Skills', 'Education', 'Links', 'FAQ Responses', 'Gaps & Weaknesses', 'AI Instructions']) {
+      await expect(page.getByRole('main').getByText(label, { exact: true })).toBeVisible();
+    }
   });
 
   test('can navigate to skills management', async ({ page }) => {
@@ -88,20 +82,20 @@ test.describe('Admin — dashboard', () => {
 });
 
 test.describe('Admin — skills CRUD', () => {
-  test.beforeEach(async ({ page }) => {
-    await loginViaApi(page, '/admin/skills');
-    // Wait for skills list to load
-    await expect(page.getByRole('heading', { name: 'Skills' })).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('.loading-spinner')).toHaveCount(0, { timeout: 10000 });
-  });
-
   test('skills list page loads', async ({ page }) => {
+    const store = await mockAdminApi(page);
+    seedSkill(store);
+    await seedAdminSession(page, '/admin/skills');
+    await expect(page.getByRole('heading', { name: 'Skills' })).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole('button', { name: '+ Add New' })).toBeVisible();
-    // Should have a table with skills
-    await expect(page.locator('table')).toBeVisible();
+    // The seeded skill is listed
+    await expect(page.getByText('Seeded Skill', { exact: true })).toBeVisible();
   });
 
   test('can create a new skill', async ({ page }) => {
+    await mockAdminApi(page);
+    await seedAdminSession(page, '/admin/skills');
+    await expect(page.getByRole('heading', { name: 'Skills' })).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: '+ Add New' }).click();
 
     // Form should appear with heading "New Skill"
@@ -116,14 +110,15 @@ test.describe('Admin — skills CRUD', () => {
 
     // Should return to list and show the new skill
     await expect(page.getByRole('heading', { name: 'Skills' })).toBeVisible({ timeout: 10000 });
-    await expect(page.getByRole('cell', { name: 'E2E Test Skill' })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('E2E Test Skill', { exact: true })).toBeVisible({ timeout: 5000 });
   });
 
   test('can edit a skill', async ({ page }) => {
-    // Find the E2E test skill row and click Edit
-    const row = page.locator('tr').filter({ hasText: 'E2E Test Skill' }).first();
-    await expect(row).toBeVisible({ timeout: 10000 });
-    await row.getByRole('button', { name: 'Edit' }).click();
+    const store = await mockAdminApi(page);
+    seedSkill(store, 'E2E Test Skill');
+    await seedAdminSession(page, '/admin/skills');
+    await expect(page.getByText('E2E Test Skill', { exact: true })).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Edit' }).click();
 
     await expect(page.getByRole('heading', { name: 'Edit Skill' })).toBeVisible({ timeout: 5000 });
 
@@ -132,19 +127,20 @@ test.describe('Admin — skills CRUD', () => {
     await page.getByRole('button', { name: 'Save' }).click();
 
     // Should return to list with updated name
-    await expect(page.getByRole('cell', { name: 'E2E Test Skill Updated' })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('E2E Test Skill Updated', { exact: true })).toBeVisible({ timeout: 10000 });
   });
 
   test('can delete a skill', async ({ page }) => {
-    // Find the updated test skill row and click Delete
-    const row = page.locator('tr').filter({ hasText: 'E2E Test Skill Updated' }).first();
-    await expect(row).toBeVisible({ timeout: 10000 });
+    const store = await mockAdminApi(page);
+    seedSkill(store, 'E2E Test Skill Updated');
+    await seedAdminSession(page, '/admin/skills');
+    await expect(page.getByText('E2E Test Skill Updated', { exact: true })).toBeVisible({ timeout: 10000 });
 
-    // The delete button uses window.confirm — accept it
-    page.on('dialog', dialog => dialog.accept());
-    await row.getByRole('button', { name: 'Delete' }).click();
+    // Delete is a two-step inline confirm ("Are you sure?" then "Yes, delete")
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('button', { name: 'Yes, delete' }).click();
 
     // Skill should no longer appear
-    await expect(page.getByRole('cell', { name: 'E2E Test Skill Updated' })).toHaveCount(0, { timeout: 10000 });
+    await expect(page.getByText('E2E Test Skill Updated', { exact: true })).toHaveCount(0, { timeout: 10000 });
   });
 });
