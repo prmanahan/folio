@@ -79,7 +79,7 @@ What green means, per surface. CI is GitHub Actions: `test.yml` on PRs to `main`
   - `npm run test:e2e` from `frontend/` runs `frontend/e2e/ai-pane.spec.ts` only, chromium.
   - `just e2e` from the root runs `playwright.config.ts` over `e2e/` (7 specs plus `fixtures.ts`) on chromium, firefox and webkit. One spec: `npx playwright test e2e/<file>`.
   - Both start Vite on :5173 themselves (`webServer`); Vite proxies `/api` to the backend on :3000. :8080 is the Fly/Docker port, not the e2e target.
-  - `e2e/admin.spec.ts` posts `/api/admin/login` and needs the backend running; the other specs run against mocked API routes.
+  - Every spec runs against mocked API routes and needs no backend; an auto fixture in `e2e/fixtures.ts` fails any test whose page calls an unmocked `/api/*` route.
   - `e2e/accessibility.spec.ts` runs axe with a mocked API and fires in no automated gate.
 </gates>
 

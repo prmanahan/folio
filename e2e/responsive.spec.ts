@@ -1,5 +1,4 @@
-import { test, expect } from '@playwright/test';
-import { mockPublicApi, PROFILE_NAME } from './fixtures';
+import { test, expect, mockPublicApi, PROFILE_NAME } from './fixtures';
 
 const viewports = [
   { name: 'mobile-320', width: 320, height: 568 },

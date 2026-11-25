@@ -1,6 +1,5 @@
-import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { mockPublicApi, PROFILE_NAME } from './fixtures';
+import { test, expect, mockPublicApi, PROFILE_NAME, SEEDED_PROFILE } from './fixtures';
 
 test.describe('Accessibility — home page', () => {
   test.beforeEach(async ({ page }) => {
@@ -110,15 +109,23 @@ test.describe('Accessibility — home page', () => {
   });
 
   test('skeleton has aria-busy during load', async ({ page }) => {
-    // Override profile mock with a slow response to catch loading state
+    // Override the profile mock with a held answer to catch the loading state. The held
+    // route fulfills with the seeded profile (never `route.continue()`, which would reach
+    // the network and need a backend).
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
     await page.route('**/api/profile', async (route) => {
-      await new Promise((r) => setTimeout(r, 2000));
-      await route.continue();
+      await held;
+      await route.fulfill({ json: SEEDED_PROFILE });
     });
     await page.goto('/');
-    // Skeleton should be visible during load
-    const skeleton = page.locator('[aria-busy="true"]');
-    await expect(skeleton).toBeVisible({ timeout: 3000 });
+    try {
+      // Skeleton should be visible during load
+      const skeleton = page.locator('[aria-busy="true"]');
+      await expect(skeleton).toBeVisible({ timeout: 10000 });
+    } finally {
+      release();
+    }
   });
 
   test('breadcrumb on inner pages has correct ARIA', async ({ page }) => {
@@ -183,7 +190,7 @@ test.describe('Accessibility — home page', () => {
     await page.route('**/api/skills', (route) =>
       route.fulfill({
         json: [
-          { skill_name: 'Rust', category: 'strong', sort_order: 1 },
+          { id: 1, skill_name: 'Rust', category: 'strong', years_experience: 5, last_used: '2026' },
         ],
       })
     );
@@ -200,8 +207,8 @@ test.describe('Accessibility — home page', () => {
     await page.route('**/api/skills', (route) =>
       route.fulfill({
         json: [
-          { skill_name: 'Rust', category: 'strong', sort_order: 1 },
-          { skill_name: 'TypeScript', category: 'moderate', sort_order: 2 },
+          { id: 1, skill_name: 'Rust', category: 'strong', years_experience: 5, last_used: '2026' },
+          { id: 2, skill_name: 'TypeScript', category: 'moderate', years_experience: 4, last_used: '2025' },
         ],
       })
     );

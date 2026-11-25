@@ -43,7 +43,7 @@ R-25's other acceptance rows (forged `Host`, each `X-Forwarded-*`, query string,
 | BM-PW-2 | Articles link in the hero | R-26 | Same attributes on the hero's Articles link. |
 | BM-PW-3 | Articles link in the hero skeleton | R-26 | Same attributes while the hero's loading state shows (API response held back; assertion retries against a timeout, no fixed sleep). |
 | BM-PW-4 | Articles link in the hub-error fallback | R-26 | Given the home page's hub API mocked to fail. When the fallback renders. Then the same attributes. |
-| BM-PW-5 | Admin UI shows no articles surface | R-27 | Given a logged-in admin session (backend running; `e2e/admin.spec.ts` already logs in this way). When the dashboard and sidebar render. Then no element with `href` starting `/admin/articles`, no Articles label, no articles count, no articles quick action. |
+| BM-PW-5 | Admin UI shows no articles surface | R-27 | Given a logged-in admin session (admin API mocked by `mockAdminApi` in `e2e/fixtures.ts`; no backend; the session is seeded into localStorage as `e2e/admin.spec.ts` does). When the dashboard and sidebar render. Then no element with `href` starting `/admin/articles`, no Articles label, no articles count, no articles quick action. |
 
 Four link areas, not one, because R-26 names four sites and a browser reaches each by a different state (loaded, loading, error, nav), with the attribute triple mandated at each.
 
@@ -71,7 +71,7 @@ just e2e        # npx playwright test, from the repository root
 ```
 
 - It runs `playwright.config.ts` over `e2e/` on chromium, firefox and webkit. Playwright starts Vite on :5173 itself (`webServer`); Vite proxies `/api` to the backend on :3000. Per `CLAUDE.md` `<gates>`, :8080 is the Fly/Docker port, not the e2e target.
-- BM-PW-1 to BM-PW-4 run against mocked API routes and need no backend. BM-PW-5 needs the backend on :3000 started with the generated `ADMIN_PASSWORD`, as `e2e/admin.spec.ts` does.
+- BM-PW-1 to BM-PW-5 run against mocked API routes and need no backend, no `ADMIN_PASSWORD` and no token (#4806). BM-PW-5 mocks the admin API with `mockAdminApi`, as `e2e/admin.spec.ts` does.
 - One spec: `npx playwright test e2e/<file>`. Playwright runs in no CI job, so the run is recorded in merge 1's report (R-26, D7).
 - `npm run test:e2e` from `frontend/` is a separate suite (`frontend/e2e/ai-pane.spec.ts`, chromium). It has no `article` hit (below), so it is not part of this plan's run.
 - The redirect cannot be a Playwright area: Vite on :5173 does not serve the Rust server's redirect. It is Python only.

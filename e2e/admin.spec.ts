@@ -1,5 +1,4 @@
-import { test, expect } from '@playwright/test';
-import { FAKE_ADMIN_PASSWORD, mockAdminApi, seedAdminSession } from './fixtures';
+import { test, expect, expectDashboardCards, FAKE_ADMIN_PASSWORD, mockAdminApi, seedAdminSession } from './fixtures';
 
 /**
  * Admin UI e2e. The admin API is mocked (`mockAdminApi` in fixtures.ts): no backend, no real
@@ -41,6 +40,7 @@ test.describe('Admin — authentication', () => {
     await page.getByRole('button', { name: /sign in/i }).click();
     // Should stay on login page and show the server's rejection
     await expect(page).toHaveURL('/admin/login');
+    // Regex, not exact text: the page shows the raw JSON body today (#4965); tighten to exact text once fixed.
     await expect(page.getByText(/invalid password/i)).toBeVisible({ timeout: 5000 });
   });
 
@@ -67,11 +67,9 @@ test.describe('Admin — dashboard', () => {
   });
 
   test('dashboard shows content count cards', async ({ page }) => {
-    // Wait for counts to load, then every count card is present
+    // Wait for counts to load, then every card shows the number the mock served (3/0/1/3/2/1/4)
     await expect(page.getByText('Loading…')).toHaveCount(0, { timeout: 10000 });
-    for (const label of ['Experience', 'Skills', 'Education', 'Links', 'FAQ Responses', 'Gaps & Weaknesses', 'AI Instructions']) {
-      await expect(page.getByRole('main').getByText(label, { exact: true })).toBeVisible();
-    }
+    await expectDashboardCards(page);
   });
 
   test('can navigate to skills management', async ({ page }) => {
@@ -93,7 +91,7 @@ test.describe('Admin — skills CRUD', () => {
   });
 
   test('can create a new skill', async ({ page }) => {
-    await mockAdminApi(page);
+    const store = await mockAdminApi(page);
     await seedAdminSession(page, '/admin/skills');
     await expect(page.getByRole('heading', { name: 'Skills' })).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: '+ Add New' }).click();
@@ -104,6 +102,7 @@ test.describe('Admin — skills CRUD', () => {
     // Fill in the skill name field
     await page.locator('#field-skill-name').fill('E2E Test Skill');
     await page.locator('#field-category').fill('Testing');
+    await page.locator('#field-years-experience').fill('7');
 
     // Save
     await page.getByRole('button', { name: 'Save' }).click();
@@ -111,6 +110,8 @@ test.describe('Admin — skills CRUD', () => {
     // Should return to list and show the new skill
     await expect(page.getByRole('heading', { name: 'Skills' })).toBeVisible({ timeout: 10000 });
     await expect(page.getByText('E2E Test Skill', { exact: true })).toBeVisible({ timeout: 5000 });
+    // The body the page sent is a valid SkillInput (the mock answers 422 otherwise), with the typed number as a number
+    expect(store.lastBody).toMatchObject({ skill_name: 'E2E Test Skill', category: 'Testing', years_experience: 7 });
   });
 
   test('can edit a skill', async ({ page }) => {
@@ -128,6 +129,9 @@ test.describe('Admin — skills CRUD', () => {
 
     // Should return to list with updated name
     await expect(page.getByText('E2E Test Skill Updated', { exact: true })).toBeVisible({ timeout: 10000 });
+    // The old name is gone and the store still holds exactly one row (updated, not duplicated)
+    await expect(page.getByText('E2E Test Skill', { exact: true })).toHaveCount(0);
+    expect(store.skills.map((s) => s.skill_name)).toEqual(['E2E Test Skill Updated']);
   });
 
   test('can delete a skill', async ({ page }) => {
@@ -140,6 +144,10 @@ test.describe('Admin — skills CRUD', () => {
     await page.getByRole('button', { name: 'Delete' }).click();
     await page.getByRole('button', { name: 'Yes, delete' }).click();
 
+    // The delete went through (not a 401 bounce to login): success toast, still on Skills, store emptied
+    await expect(page.getByText('Skill deleted', { exact: true })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('heading', { name: 'Skills' })).toBeVisible();
+    await expect.poll(() => store.skills.length).toBe(0);
     // Skill should no longer appear
     await expect(page.getByText('E2E Test Skill Updated', { exact: true })).toHaveCount(0, { timeout: 10000 });
   });
