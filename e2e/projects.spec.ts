@@ -3,9 +3,9 @@
  * ids LL-PW-1..5). Spec: docs/specs/2026-11-18-live-lists-and-blog-move.md, R-24.
  *
  * Reads, and why:
- *  - frontend/scripts/projects-fixtures/list-expected.json: the projects document, read as data. It is the mocked
- *    `/api/lists/projects` body and the oracle for the hrefs.
- *  - e2e/fixtures.ts: `mockPublicApi`, the shared mock for the layout's own API calls.
+ *  - frontend/scripts/projects-fixtures/list-expected.json: the projects document, read as data (through `PROJECTS_LIST`
+ *    in e2e/fixtures.ts). It is the mocked `/api/lists/projects` body and the oracle for the hrefs.
+ *  - e2e/fixtures.ts: `mockPublicApi`, the shared mock for the layout's own API calls, and the unmocked-call guard.
  * The API is mocked (only `**\/api/lists/projects`, never `projects.json`): no backend needed. Runs under
  * `just e2e`; no CI job runs it.
  *
@@ -15,16 +15,8 @@
  * has, whatever the real elapsed time. This relies on the page using setTimeout + AbortController (the plan's
  * LL-PW-4 timer precondition, met by the build); no real 16 s wait fallback is used.
  */
-import { test, expect, type Page, type Route } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { mockPublicApi } from './fixtures';
-
-type ListFile = { fetched_at: string; groups: { owner: string; repos: { name: string; description: string }[] }[] };
-
-const EXPECTED: ListFile = JSON.parse(
-  readFileSync(resolve(__dirname, '../frontend/scripts/projects-fixtures/list-expected.json'), 'utf8'),
-);
+import type { Page, Route } from '@playwright/test';
+import { test, expect, mockPublicApi, PROJECTS_LIST as EXPECTED, type ListFile } from './fixtures';
 
 const ROUTE = '**/api/lists/projects';
 const UNAVAILABLE_LINE = 'The project list is temporarily unavailable; try again shortly.';

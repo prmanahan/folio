@@ -4,8 +4,8 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 30000,
   retries: 0,
-  // Run sequentially (1 worker) to avoid hitting the backend rate limiter (60 req/min)
-  // when running against a dev server where all requests share the same IP bucket.
+  // Run sequentially (1 worker). Every spec mocks its `/api/*` calls, so no backend rate limiter is
+  // involved; the worker count is kept as it was.
   workers: 1,
   reporter: [['html', { open: 'never' }], ['list']],
   use: {

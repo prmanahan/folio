@@ -5,8 +5,7 @@
  * The admin API is mocked (`mockAdminApi` in fixtures.ts): no backend, no real password,
  * no token.
  */
-import { test, expect } from '@playwright/test';
-import { mockAdminApi, seedAdminSession } from './fixtures';
+import { test, expect, expectDashboardCards, mockAdminApi, seedAdminSession } from './fixtures';
 
 test.describe('Blog move — admin UI has no articles surface (R-27)', () => {
   test('dashboard and sidebar show no articles link, label, count or quick action', async ({ page }) => {
@@ -16,8 +15,9 @@ test.describe('Blog move — admin UI has no articles surface (R-27)', () => {
 
     // When the dashboard renders
     await expect(page.getByRole('heading', { name: /dashboard/i })).toBeVisible({ timeout: 10000 });
-    // The counts have loaded: a known card is present (control, so absence below is not a blank page).
-    await expect(page.getByText('Experience', { exact: true }).first()).toBeVisible({ timeout: 10000 });
+    // The counts have loaded: every card in <main> shows the number the mock served (control, so
+    // absence below is not a blank page, and the sidebar's same-named links cannot satisfy it).
+    await expectDashboardCards(page);
 
     // Then nothing points at, names or counts articles
     await expect(page.locator('a[href^="/admin/articles"]')).toHaveCount(0);

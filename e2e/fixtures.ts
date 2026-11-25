@@ -1,23 +1,49 @@
 /**
  * Shared test fixtures for E2E tests.
  *
- * Provides mock API responses that match the seeded DB data ("Alex Rivera" profile).
- * Every spec fakes its `/api/*` calls with `page.route` (Peter's ruling, 2026-11-25:
- * "server calls mocked"): the suite needs no Rust backend, no ADMIN_PASSWORD and no token.
+ * Provides mock API responses. Every spec fakes its `/api/*` calls with `page.route`
+ * (Peter's ruling, 2026-11-25: "server calls mocked"): the suite needs no Rust backend,
+ * no ADMIN_PASSWORD and no token.
  *
- * The mock data is intentionally pinned to the seed values — changes to seed data
- * require updating these fixtures.
+ * Every spec imports `test` and `expect` from here, not from `@playwright/test`. `test` carries an
+ * auto fixture that registers a catch-all `**\/api/**` route first (so every specific mock, registered
+ * later, wins), answers any call that reaches it with 599, and fails the test after it ends, naming
+ * the calls. An unmocked `/api/*` call can no longer pass silently.
+ *
+ * SEEDED_PROFILE and SEEDED_LINKS are pinned to the seeded DB ("Alex Rivera"); changes to the seed
+ * data require updating them. SEEDED_EXPERIENCE, SEEDED_EDUCATION and SEEDED_FAQ_SUGGESTIONS are
+ * invented content that follows the real shapes.
  *
  * Response shapes come from the backend route handlers' serde structs:
  *  - public: libs/site-core/models/{experience,education,faq,skill}.rs (ExperiencePublic,
  *    Education, FaqSuggestion, SkillPublic); profile and links as already pinned below.
  *  - admin: libs/site-core/auth.rs (LoginResponse {token, expires_at}; 401 body {"error": msg}),
- *    libs/site-core/routes/admin/dashboard.rs (DashboardCounts), libs/site-core/models/skill.rs (SkillFull).
+ *    libs/site-core/routes/admin/dashboard.rs (DashboardCounts), libs/site-core/models/skill.rs
+ *    (SkillFull for responses, SkillInput for request bodies).
  */
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Page, Route } from '@playwright/test';
+import { test as base, expect, type Page, type Route } from '@playwright/test';
+
+export { expect };
+
+/** Names every `/api/*` call no specific mock claimed, then fails the test. See the file header. */
+export const test = base.extend<{ unmockedApiGuard: void }>({
+  unmockedApiGuard: [
+    async ({ page }, use) => {
+      const unmocked: string[] = [];
+      await page.route('**/api/**', (route) => {
+        const req = route.request();
+        unmocked.push(`${req.method()} ${req.url()}`);
+        return route.fulfill({ status: 599, body: 'unmocked /api call' });
+      });
+      await use();
+      expect(unmocked, `unmocked /api/* calls (mock them with page.route): ${unmocked.join(', ')}`).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
 
 export const SEEDED_PROFILE = {
   name: 'Alex Rivera',
@@ -69,15 +95,17 @@ export const SEEDED_EDUCATION = [
 /** FaqSuggestion (libs/site-core/models/faq.rs). */
 export const SEEDED_FAQ_SUGGESTIONS = [{ id: 1, question: 'What are you looking for next?' }];
 
+export type ListFile = { fetched_at: string; groups: { owner: string; repos: { name: string; description: string }[] }[] };
+
 /** The projects list document the real endpoint serves (committed fixture, shared with vitest). */
-export const PROJECTS_LIST = JSON.parse(
+export const PROJECTS_LIST: ListFile = JSON.parse(
   readFileSync(resolve(__dirname, '../frontend/scripts/projects-fixtures/list-expected.json'), 'utf8'),
 );
 
 /**
  * Mock all public API routes with seeded fixture data.
- * Call this in beforeEach for test suites that navigate to `/`.
- * Prevents rate-limit exhaustion when many tests run in sequence.
+ * Call this in beforeEach for test suites that navigate to a public page, so the page's
+ * calls are answered from fixtures and none reaches the unmocked-call guard.
  */
 export async function mockPublicApi(page: Page): Promise<void> {
   await page.route('**/api/profile', (route) =>
@@ -107,7 +135,7 @@ export async function mockPublicApi(page: Page): Promise<void> {
 export const FAKE_ADMIN_PASSWORD = `pw-${Math.random().toString(36).slice(2)}`;
 const FAKE_ADMIN_TOKEN = `tok-${Math.random().toString(36).slice(2)}`;
 
-/** One year ahead, in the backend's fixed-width UTC form (libs/site-core/auth.rs `format_utc`). */
+/** 24 hours ahead (the backend's session lifetime), in its fixed-width UTC form (libs/site-core/auth.rs `format_utc`). */
 function fakeExpiry(): string {
   return new Date(Date.now() + 24 * 3600 * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
 }
@@ -117,59 +145,104 @@ type SkillRow = {
   last_used: string; self_rating: number; evidence: string; honest_notes: string;
 };
 
+/** Dashboard counts the mock serves (DashboardCounts, libs/site-core/routes/admin/dashboard.rs); `skills` is the store size. */
+export function dashboardCounts(skills: number) {
+  return { experiences: 3, skills, education: 1, links: 3, faq_responses: 2, gaps_weaknesses: 1, ai_instructions: 4 };
+}
+
+/** Card label and DashboardCounts key, in the order the dashboard page renders them (frontend/src/routes/admin/+page.svelte). */
+const DASHBOARD_CARDS = [
+  ['Experience', 'experiences'], ['Skills', 'skills'], ['Education', 'education'], ['Links', 'links'],
+  ['FAQ Responses', 'faq_responses'], ['Gaps & Weaknesses', 'gaps_weaknesses'], ['AI Instructions', 'ai_instructions'],
+] as const;
+
+/**
+ * Assert every dashboard card shows the number the mock served for `skills` stored skills. Scoped to
+ * `main`, so the sidebar's same-named links (and their badges) cannot satisfy it.
+ */
+export async function expectDashboardCards(page: Page, skills = 0): Promise<void> {
+  const counts = dashboardCounts(skills);
+  for (const [label, key] of DASHBOARD_CARDS) {
+    const card = page.getByRole('main').getByRole('link').filter({ has: page.getByText(label, { exact: true }) });
+    await expect(card).toHaveText(new RegExp(`^${label}\\s*${counts[key]}\\s*→ Manage$`), { timeout: 10000 });
+  }
+}
+
+export type AdminStore = { skills: SkillRow[]; lastBody: unknown };
+
+/** Why a skill body does not match SkillInput (libs/site-core/models/skill.rs), or null when it does. */
+function skillInputError(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return 'body is not an object';
+  const strings = ['skill_name', 'category', 'last_used', 'evidence', 'honest_notes'];
+  const ints = ['years_experience', 'self_rating']; // i64 in Rust: a JSON integer
+  const rec = body as Record<string, unknown>;
+  // Exact key set. (serde would ignore an extra key; the mock is stricter so a UI drift shows.)
+  const keys = Object.keys(rec).sort().join(',');
+  if (keys !== [...strings, ...ints].sort().join(',')) return `keys are ${keys}`;
+  for (const k of strings) if (typeof rec[k] !== 'string') return `${k} is not a string`;
+  for (const k of ints) if (typeof rec[k] !== 'number' || !Number.isInteger(rec[k])) return `${k} is not an integer`;
+  return null;
+}
+
 /**
  * Mock the admin API: login (accepts only FAKE_ADMIN_PASSWORD, else 401 `{"error": ...}`), logout, dashboard
- * counts, and an in-memory skills CRUD. State is per call, so each test gets a fresh store.
- * Any other `/api/admin/*` call is answered 404 so an unmocked admin call fails loudly.
+ * counts, and an in-memory skills CRUD whose POST and PUT bodies are validated against SkillInput (422 on
+ * mismatch, as the real Json extractor answers). State is per call, so each test gets a fresh store;
+ * `lastBody` is the last skill body accepted. Any other admin call is passed on with `fallback()` to the
+ * unmocked-call guard, which records it and fails the test.
  */
-export async function mockAdminApi(page: Page): Promise<{ skills: SkillRow[] }> {
-  const store = { skills: [] as SkillRow[] };
+export async function mockAdminApi(page: Page): Promise<AdminStore> {
+  const store: AdminStore = { skills: [], lastBody: undefined };
   let nextId = 1;
 
   await page.route('**/api/admin/**', async (route: Route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname.replace(/^\/api\/admin/, '');
     const method = req.method();
-    const authed = req.headers()['authorization'] === `Bearer ${FAKE_ADMIN_TOKEN}`;
+    const skillId = path.match(/^\/skills\/(\d+)$/);
+    const known =
+      (path === '/login' && method === 'POST') ||
+      (path === '/logout' && method === 'POST') ||
+      (path === '/dashboard' && method === 'GET') ||
+      (path === '/skills' && (method === 'GET' || method === 'POST')) ||
+      (skillId !== null && (method === 'PUT' || method === 'DELETE'));
+    if (!known) return route.fallback();
 
-    if (path === '/login' && method === 'POST') {
+    if (path === '/login') {
       const body = req.postDataJSON() as { password?: string };
       if (body.password !== FAKE_ADMIN_PASSWORD) {
         return route.fulfill({ status: 401, json: { error: 'Invalid password' } });
       }
       return route.fulfill({ json: { token: FAKE_ADMIN_TOKEN, expires_at: fakeExpiry() } });
     }
-    if (!authed) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+    if (req.headers()['authorization'] !== `Bearer ${FAKE_ADMIN_TOKEN}`) {
+      return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+    }
 
-    if (path === '/logout' && method === 'POST') return route.fulfill({ status: 204 });
-    if (path === '/dashboard' && method === 'GET') {
-      return route.fulfill({
-        json: {
-          experiences: 3, skills: store.skills.length, education: 1, links: 3,
-          faq_responses: 2, gaps_weaknesses: 1, ai_instructions: 4,
-        },
-      });
-    }
+    if (path === '/logout') return route.fulfill({ status: 204 });
+    if (path === '/dashboard') return route.fulfill({ json: dashboardCounts(store.skills.length) });
     if (path === '/skills' && method === 'GET') return route.fulfill({ json: store.skills });
-    if (path === '/skills' && method === 'POST') {
-      const row: SkillRow = { id: nextId++, created_at: '2026-01-01T00:00:00Z', ...req.postDataJSON() };
-      store.skills.push(row);
-      return route.fulfill({ status: 201, json: row });
-    }
-    const m = path.match(/^\/skills\/(\d+)$/);
-    if (m) {
-      const idx = store.skills.findIndex((s) => s.id === Number(m[1]));
-      if (idx < 0) return route.fulfill({ status: 404, json: { error: 'Not found' } });
-      if (method === 'PUT') {
-        store.skills[idx] = { ...store.skills[idx], ...req.postDataJSON() };
-        return route.fulfill({ json: store.skills[idx] });
-      }
-      if (method === 'DELETE') {
-        store.skills.splice(idx, 1);
-        return route.fulfill({ status: 204 });
+
+    // POST /skills and PUT /skills/{id}: the body must be a SkillInput.
+    if (method === 'POST' || method === 'PUT') {
+      const body = req.postDataJSON();
+      const bad = skillInputError(body);
+      if (bad) return route.fulfill({ status: 422, body: `Failed to deserialize the JSON body: ${bad}` });
+      store.lastBody = body;
+      if (method === 'POST') {
+        const row: SkillRow = { id: nextId++, created_at: '2026-01-01T00:00:00Z', ...body };
+        store.skills.push(row);
+        return route.fulfill({ status: 201, json: row });
       }
     }
-    return route.fulfill({ status: 404, json: { error: `unmocked admin call: ${method} ${path}` } });
+    const idx = store.skills.findIndex((s) => s.id === Number(skillId![1]));
+    if (idx < 0) return route.fulfill({ status: 404, json: { error: 'Not found' } });
+    if (method === 'PUT') {
+      store.skills[idx] = { ...store.skills[idx], ...(store.lastBody as object) };
+      return route.fulfill({ json: store.skills[idx] });
+    }
+    store.skills.splice(idx, 1);
+    return route.fulfill({ status: 204 });
   });
 
   return store;

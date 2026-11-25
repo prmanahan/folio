@@ -1,5 +1,4 @@
-import { test, expect } from '@playwright/test';
-import { mockPublicApi, PROFILE_NAME } from './fixtures';
+import { test, expect, mockPublicApi, PROFILE_NAME } from './fixtures';
 
 test.describe('AI chat pane', () => {
   test.beforeEach(async ({ page }) => {
@@ -47,15 +46,14 @@ test.describe('AI chat pane', () => {
     await textarea.fill('What is Peter\'s background?');
     await page.getByRole('button', { name: /transmit message/i }).click();
 
-    await page.waitForTimeout(2000);
+    // The mocked reply renders in the assistant bubble (web-first: retries until it does).
+    await expect(
+      page.locator('.assistant-bubble', { hasText: 'Peter has a long background.' })
+    ).toHaveCount(1, { timeout: 5000 });
+    await expect(page.getByText("What is Peter's background?")).toBeVisible();
 
     // App should not crash: hub content still present
     await expect(page.getByRole('heading', { name: PROFILE_NAME })).toBeVisible();
-
-    // Either a response is streaming OR an error message is shown — both are acceptable
-    const hasError = await page.locator('[role="alert"]').isVisible();
-    const hasUserMessage = await page.getByText("What is Peter's background?").isVisible();
-    expect(hasError || hasUserMessage).toBeTruthy();
   });
 
   test('pane closes with close button', async ({ page }) => {

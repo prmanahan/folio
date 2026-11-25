@@ -1,5 +1,4 @@
-import { test, expect } from '@playwright/test';
-import { mockPublicApi, PROFILE_NAME, PROFILE_INITIALS, SEEDED_PROFILE, SEEDED_LINKS, SEEDED_SKILLS } from './fixtures';
+import { test, expect, mockPublicApi,PROFILE_NAME, PROFILE_INITIALS, SEEDED_PROFILE, SEEDED_LINKS, SEEDED_SKILLS } from './fixtures';
 
 test.describe('Public pages — home (hub layout)', () => {
   test.beforeEach(async ({ page }) => {
@@ -78,7 +77,6 @@ test.describe('Public pages — home (hub layout)', () => {
   test('Articles card in the loading skeleton links to the blog in a new tab', async ({ page }) => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
-    await mockPublicApi(page); // the layout's other calls; the profile route below overrides
     await page.route('**/api/profile', async (route) => {
       await held;
       await route.fulfill({ json: SEEDED_PROFILE });
@@ -99,7 +97,6 @@ test.describe('Public pages — home (hub layout)', () => {
 
   // R-26 (BM-PW-4): the hub-error fallback shows the same link (no testid; found by role).
   test('Articles link in the hub-error fallback links to the blog in a new tab', async ({ page }) => {
-    await mockPublicApi(page); // the layout's other calls; the profile route below overrides
     await page.route('**/api/profile', (route) => route.fulfill({ status: 500, json: { error: 'down' } }));
     await page.route('**/api/links', (route) => route.fulfill({ json: SEEDED_LINKS }));
     await page.route('**/api/skills', (route) => route.fulfill({ json: SEEDED_SKILLS }));

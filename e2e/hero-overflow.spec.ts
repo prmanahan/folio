@@ -15,8 +15,8 @@
  * a static copy — keep the two in sync if the live fixture changes.
  */
 
-import { test, expect, type Page } from '@playwright/test';
-import { mockPublicApi } from './fixtures';
+import type { Page } from '@playwright/test';
+import { test, expect, mockPublicApi } from './fixtures';
 
 // pitch_long is the actual 700+ char pitch from peter.manahan.io captured
 // 2026-04-13. pitch_short is a representative ≤280-char tweet-length pitch

@@ -1,5 +1,4 @@
-import { test, expect } from '@playwright/test';
-import { mockPublicApi, SEEDED_SKILLS } from './fixtures';
+import { test, expect, mockPublicApi, SEEDED_SKILLS } from './fixtures';
 
 /**
  * E2E tests for the /resume destination (Phase 1.5 Amendment).
@@ -186,9 +185,6 @@ test.describe('Resume destination — skeleton', () => {
   test('shows aria-busy container while loading', async ({ page }) => {
     // Every call the page makes is mocked; the skills answer is held until the assertion has run,
     // so the loading state is on screen for exactly as long as the test needs (no timer, no race).
-    // (Root cause of the earlier 6/6 failure: /api/experience and /api/education were unmocked, so
-    // with no backend they failed at once, Promise.all rejected, and the page left its loading
-    // state for the error state before the delayed skills answer arrived.)
     await mockPublicApi(page);
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
