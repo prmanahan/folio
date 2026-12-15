@@ -134,8 +134,8 @@ export async function mockPublicApi(page: Page): Promise<void> {
 }
 
 /** A fake credential, generated per run: no real or committed secret (the backend is never reached). */
-export const FAKE_ADMIN_PASSWORD = `pw-${Math.random().toString(36).slice(2)}`;
-const FAKE_ADMIN_TOKEN = `tok-${Math.random().toString(36).slice(2)}`;
+export const FAKE_ADMIN_PASSWORD = `pw-${crypto.randomUUID()}`;
+const FAKE_ADMIN_TOKEN = `tok-${crypto.randomUUID()}`;
 
 /** 24 hours ahead (the backend's session lifetime), in its fixed-width UTC form (libs/site-core/auth.rs `format_utc`). */
 function fakeExpiry(): string {
