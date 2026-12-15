@@ -43,6 +43,14 @@ That file belongs to another feature, so it is not in this set's `ls-files` enum
 
 **Adopted text.** The old projects spec's adopted clauses are read from blob `32f66b7547095822efe8a2418465850265c973c3`. That is the file at the spec's lock commit `2791887` and at base `87d9ebc`. It is not the blob at that spec's tag, `2c5c937ad34a8f578baffe2f790b114a93f01e03` (D21, SG3).
 
+**Spec amendments after spec-exit (2026-12-15).** T13, T18, T19, T20, D16 and SG1 also follow three spec commits made after merge 2 landed:
+
+- `15e21309f31c8ed9e0a685beed6c3762236f239d`: the PK-2 and 60-day scheduled-workflow known gaps; SC-14 from printed times;
+- `e9c6fa344c77c427ac1a50bf3e345892f765cd6b`: the 48 h no-deploy window, the feed-order safeguard note, and R-31's green-path lines;
+- `0b92c927a28e1e55bd1e1050616b0255e0e2ea6f`: the window mechanics, provenance and known-gap alignment.
+
+The spec's blob at the last of these is `947bd0de709176f2701a3bdd8428a88ec8462c58`. ⚠ That text fails lock-test limb 2. Run on 2026-12-15, `git diff --quiet` against `spec-locked` exited 1 for that commit and 0 for `main` at `806291c`. No new lock tag has been cut, so the frontmatter pin above stays at the lock (SG7).
+
 ## Base re-check (go/no-go)
 
 **Verdict: go.** No task is a no-go.
@@ -97,7 +105,7 @@ These tasks make nothing reachable because they are not product code. None of th
 - **T4:** the runbook document.
 - **T5, T17:** edge tests.
 - **T6, T18:** the landings and first real runs.
-- **T19, T20:** post-merge observations.
+- **T19, T20:** observations after merge 2. T19 is taken in the no-deploy window that opens at the next batched redeploy, and T20 follows it (D16).
 
 ## Landing map: when each requirement goes live
 
@@ -112,7 +120,7 @@ Every merge to `main` deploys (`.github/workflows/deploy.yml`, no path filter). 
 | R-7 to R-14 | `live-lists`, T10 | The articles source plugs in. |
 | R-20, R-29 (startup refusal) | `live-lists`, T11 | The prompts move to the held copies, and the file load and refusal go. |
 | R-24 | `live-lists`, T12 | `/projects` reads `/api/lists/projects`. |
-| R-31 to R-34 | `live-lists`, T13 | Landings step 2. |
+| R-31 to R-34 | `live-lists`, T13 | Landings step 2. R-31's green-path clause, added 2026-12-15, lands after merge 2 and must be on `main` before T19's window opens. |
 | R-29 (release command) | `live-lists`, T14 | Step 3. The fetch step still runs, so nothing refuses. |
 | R-29 (fetch step, static file) | `live-lists`, T15 | Step 4, after the release command is gone. |
 | R-29 (script deletion, superseded line) | `live-lists`, T16 | Step 5, after R-6's parity oracle passes (T9). |
@@ -549,6 +557,13 @@ Every merge to `main` deploys (`.github/workflows/deploy.yml`, no path filter). 
     - a rejected `fetch` exits non-zero.
 
     On red, the script prints the body or the error and exits non-zero. Each check job installs Node with `actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f` and `node-version: 22`, and sets a 10-minute limit. Carried, not filled: setup-node has no R-35 assertion (DD-review F-6). (R-31)
+  - [ ] On green, the daily check prints `green: both lists are fresh` and then exactly three lines, in this order: `projects: <t>`, `articles: <t>` and `started_at: <t>`. Each `<t>` is that field of the judged second read, exactly as served, printed only after it matched the `fetched_at` grammar. No time from the first read is printed. The daily script's tests assert:
+    - on a green run, the lines after `green: both lists are fresh` are exactly `projects: <t>`, `articles: <t>` and `started_at: <t>`, carrying the second read's served values, with no line after them;
+    - with the first read serving times distinct from the second's, no first-read time appears in the log;
+    - each printed `<t>` matches the `fetched_at` grammar;
+    - on a red second read, the log has no `green:` line and no line starting `projects: `, `articles: ` or `started_at: `.
+
+    This criterion was added by the 2026-12-15 amendment, after merge 2 landed. It lands after merge 2, and T19 depends on it being on `main` (D16). (R-31)
   - [ ] The daily check is its own workflow, on a daily schedule and `workflow_dispatch`, with `permissions` exactly `contents: read`. It reads, waits 150 s, and reads again, and judges only the second read against [now − 48 h, now + skew]. Each daily-check scenario passes. (R-32)
   - [ ] The post-deploy check is a job in `deploy.yml` with `needs: deploy` and no `permissions`. It reads every 10 s from the first read's start, with no read starting at or after 150 s. Each read is judged against its own `started_at`, and the check is green on the first read that settles green. Each post-deploy scenario passes. (R-33)
   - [ ] The skew allowance is 5 minutes in both checks. A test fails when the Node value and `MAX_AGE_AHEAD` in `libs/site-core/projects_list.rs` differ, shown by a seeded difference. (R-34)
@@ -569,7 +584,7 @@ Every merge to `main` deploys (`.github/workflows/deploy.yml`, no path filter). 
   - Red first: both scripts are checks with in-scope consequence.
   - Fake timers for the 150 s window and the 10 s cadence.
   - The scripts read no environment, so their tests double `fetch` only.
-  - Mutation targets: both scripts' predicates (D19).
+  - Mutation targets: both scripts' predicates, and the daily script's green-path printing (D19).
 - **Anchors:** D3, D9, D19, D20
 
 ### T14 — Retire the release command and `check-projects`
@@ -686,21 +701,30 @@ Every merge to `main` deploys (`.github/workflows/deploy.yml`, no path filter). 
     - `fly logs` shows one refresh summary line carrying R-30's fields;
     - `fly secrets list` holds no GitHub token (intake SC-13). (D16)
   - [ ] A log-retention marker line is written at the run, for T19. (D16)
+    - Outcome, 2026-12-15: the marker lines were written at merge 2's first run, the start line at 2026-11-24T19:44:47Z and the refresh line at 19:44:48Z (brain activity 13312). On 2026-12-15, `fly logs -a folio-prmanahan --no-tail`, and the same with `--json`, each returned exactly 100 entries spanning about 78 minutes, and the marker lines were unreachable. T19 no longer reads them back. The spec signs this as the known gap "PK-2 look-back not available".
 - **Test Expectations:** none of its own.
 - **Anchors:** D1, D2, D3, D10, D16
 
-### T19 — Parked readings, 24 to 48 hours after merge 2
+### T19 — Parked readings, in the no-deploy window after the next batched redeploy
 
 - **Files** (advisory): none. Merge 2's report.
 - **Type:** infra
-- **Depends on:** T18
+- **Depends on:**
+  - T18;
+  - T13's green-path criterion (R-31), on `main` before the window opens;
+  - an event outside this plan: the first Fly release made by the deploy of the next batched PR, the one that carries the 2026-12-15 spec amendment. No task of this plan makes that release.
 - **Delivery:** `live-lists` (post-merge; lands nothing)
-- **What:** Record the spec's three parked readings. They are **parked, not deferred**: nothing fires them mechanically (P-Defer DF1). Cadence: merge 2's report stays open until all three are recorded, and Peter checks it at the next routine update after merge + 48 h.
+- **What:** Record the spec's two parked readings, SC-1 and SC-14, in a 48-hour no-deploy window that opens at the next batched redeploy. They are not anchored to merge 2's run. They are **parked, not deferred**: nothing fires them mechanically (P-Defer DF1). Cadence: merge 2's report stays open until both are recorded, and Peter checks it at the next routine update after the window closes. The log-retention reading was the third until 2026-12-15; it is closed below.
 - **Reaches:** nothing.
 - **Acceptance Criteria:**
+  - [ ] **Window opens** at the first Fly release made by the deploy of the batched PR that carries the 2026-12-15 amendment. Merge 2's report records that release number. (First real run, "The window"; D16)
+  - [ ] **No deploy.** No new entry appears in `fly releases -a folio-prmanahan` during the window. A deploy, a rollback and a secret change each make one. (First real run, "The window"; D16)
+  - [ ] **Qualifying pair.** The window holds two daily runs whose `green:` lines carry GitHub Actions timestamps more than 24 hours apart. If it holds none, it extends by one day, and again one day at a time until a pair exists. Each extension, and Peter being told of it, is recorded in merge 2's report. (First real run, "The window"; D16)
+  - [ ] **Order.** Peter makes SC-1's description change at window open, before the first daily run. SC-1's two reads are taken after SC-14's second qualifying run. (First real run, "The window"; D16)
   - [ ] **Intake SC-1.** After a GitHub description change with no deploy, a freshness read made 24 h or more later wakes the machine. A second read, once the refresh bound has passed, shows a `projects` time later than the change, and `/projects` shows it. (D16)
-  - [ ] **Intake SC-14.** Two of the daily check's judged second reads, made more than 24 h apart, show both lists' times advanced between them, with no human action. (D16)
-  - [ ] **Log retention.** T18's marker line is read back with `fly logs` 48 h later, and the result is recorded. PK-2 stays unverified until then. (D16)
+  - [ ] **Intake SC-14.** Two of the daily check's judged second reads, made more than 24 h apart, show both lists' times advanced between them, with no human action. The times are read from the qualifying pair's two run logs, from their `projects:` and `articles:` lines. `started_at` is printed for information only, and no reading rule consumes it. (R-31; D16)
+  - **Log retention (superseded 2026-12-15; no longer a criterion).** The original criterion read: "T18's marker line is read back with `fly logs` 48 h later, and the result is recorded. PK-2 stays unverified until then. (D16)"
+    - Superseded because the look-back was measured on 2026-12-15 and is not available. `fly logs -a folio-prmanahan --no-tail`, and the same with `--json`, each returned exactly 100 entries spanning about 78 minutes, so T18's marker lines were unreachable. This measures the `fly logs` instrument, not Fly's retention. PK-2 stays unverified. Peter signed the known gap "PK-2 look-back not available" after spec-exit, on 2026-12-15.
 - **Test Expectations:** none.
 - **Anchors:** D16
 
@@ -710,7 +734,7 @@ Every merge to `main` deploys (`.github/workflows/deploy.yml`, no path filter). 
 - **Type:** infra
 - **Depends on:** T19
 - **Delivery:** `live-lists` (post-merge; lands nothing)
-- **What:** Drill the break-glass runbook on `articles`, so that one red run of each check is seen reaching Peter by GitHub notification. The drill is placed after T19 so that its human action and its red reads fall outside SC-1's and SC-14's windows (D16).
+- **What:** Drill the break-glass runbook on `articles`, so that one red run of each check is seen reaching Peter by GitHub notification. The drill is placed after T19 so that its human action and its red reads fall outside SC-1's and SC-14's windows (D16). The drill starts only once both of T19's readings are recorded, because setting and unsetting the switch are secret changes, and SG1's redeploy is a deploy, and each makes a new `fly releases` entry that would break T19's no-deploy window.
 - **Reaches:** nothing.
 - **Acceptance Criteria:**
   - [ ] Runbook steps 1 and 2 on `articles`: the start line names `articles` with `deleted` or `absent`, and freshness reports `articles` as null. (D16)
@@ -739,7 +763,7 @@ Every merge to `main` deploys (`.github/workflows/deploy.yml`, no path filter). 
 | D13 | **R-16 is split.** T8 owns the load, re-validation and route restart case. T11 owns the prompt clause of the restart case, because prompts read the held copies only from R-20. | R-16's first acceptance case names both the routes and the prompts, and the prompts move to the held copies in a later task. | Spec R-16, R-20. |
 | D14 | **Wire first; no layer.** T8 lands the start function, the store, the routes and the refresher with an injected source seam. T9, T10 and T11 each plug one capability in behind it, and each is reachable through `folio serve` when it lands. No recorded layer is needed. | A pure-library-first order would stack three unwired tasks. | *P-IncrementalSlicing:* "A feature is wired through the shipped entry point from its first task." *P-MinBlastRadius:* as D12. |
 | D15 | **The runbook's place.** `docs/runbooks/live-lists-and-blog-move.md` holds the spec's break-glass runbook and both rollbacks verbatim, landed in merge 1 (T4). A header line names the source blob and says the break-glass part and the merge-2 rollback apply from merge 2. **Rejected:**<br>• the spec section itself, because a short-lived feature spec is not where an operator looks;<br>• landing it inside merge 2's PR, which is not "in the repository before the merge". | The spec says the runbook must be "in the repository, in the place the plan names", before merge 2. Merge 1 then also gives Bolt's merge-1 walk a written runbook (carried DD-review F-8). | Spec `## First real run`. *V-DualAudience:* "Durable artifacts are written to be read cold." |
-| D16 | **First real runs and the drill.** Merge 1's first run is T6, with Bolt's `--skip-release-command` check first. Merge 2's first run is T18. The parked readings are T19. The drill is T20, after T19, so its human action and red reads fall outside SC-1's and SC-14's "no human action" windows. **Rejected:** the drill before the readings, which would contaminate SC-14's pair and push it past 48 h either way. | Each merge's first run happens at the merge, attended, at level 3 (Peter: "First run at each merge"). The spec leaves the drill's place to the plan. | Spec `## First real run` and Decision levels row 1. *P-Defer DF1:* "human-noticed via a named cadence (valid only when relabelled parked, with the cadence stated)." |
+| D16 | **First real runs and the drill.** Merge 1's first run is T6, with Bolt's `--skip-release-command` check first. Merge 2's first run is T18. The parked readings are T19, taken in the spec's 48-hour no-deploy window, which opens at the first Fly release made by the next batched PR's deploy (spec 2026-12-15 amendment). The drill is T20, after T19, so its human action and red reads fall outside SC-1's and SC-14's "no human action" windows, and its secret changes and redeploy fall outside the no-deploy window. **Rejected:**<br>• the drill before the readings. As first written, it "would contaminate SC-14's pair and push it past 48 h either way". That 48 h counted from merge 2, which no longer anchors the readings (2026-12-15). The drill would still contaminate SC-14's pair, and its secret changes and SG1 redeploy would add `fly releases` entries inside the window;<br>• readings anchored to merge 2's run, the plan's original placement. The spec moved them to the window after the batched redeploy (Peter, 2026-12-15: "Merge first, then window"). | Each merge's first run happens at the merge, attended, at level 3 (Peter: "First run at each merge"). The spec leaves the drill's place to the plan. | Spec `## First real run` and Decision levels row 1. *P-Defer DF1:* "human-noticed via a named cadence (valid only when relabelled parked, with the cadence stated)." |
 | D17 | **No toggle.** `LIVE_LISTS_DISABLED` is a product setting, a spec-named break-glass control that Peter sets with `fly secrets`, so it has no removal event. T8's switch scenarios prove that off is off, including an unknown value and a non-Unicode one. | The spec forbids a toggle or dark launch (NG-10) and names the switch "a break-glass control, not a feature toggle". | *P-IncrementalSlicing:* "It is a product setting if the spec names who sets it after delivery." |
 | D18 | **`rcgen` and the guard.** `rcgen` is a dev-dependency of `site-core` only, with default features off, a crypto provider already in `Cargo.lock`, no `pem`, and keys in memory only. Its acceptance is the measured lockfile delta, not a named provider (SG4). `scripts/check-dev-only.sh <package>` replaces the chrono script in T9, with the `rcgen` steps in both test jobs. | Peter's answer and Warden's conditions, in the spec's TLS-harness row. | Spec Decision levels, "TLS test harness for R-2 to R-5". |
 | D19 | **Mutation gate: not in force.** The targets named per task are convention. No mutation tool is wired: `grep -i 'mutant\|stryker'` over `justfile`, `frontend/package.json`, `.github/workflows/*.yml` and `Cargo.toml` printed nothing, while the same files' `coverage` hit `justfile:68`. | No timed run has priced a gate, and none is wired, so a target named here enforces nothing. | *P-TDDPairs:* "until then, never report a mutation gate as in force." |
@@ -759,7 +783,7 @@ Every merge to `main` deploys (`.github/workflows/deploy.yml`, no path filter). 
   - Then T11 after T9 and T10.
   - Then the strict chain: T13, T14, T15, T16 (Landings steps 2 to 5).
   - Then T17, then **T18, the convergence task**: the landing and the first run.
-  - Post-merge: T19, then T20.
+  - After merge 2: T13's green-path criterion is on `main` no later than the deploy of the next batched PR. T19 runs in the no-deploy window that its first Fly release opens. T20 follows once both of T19's readings are recorded (D16).
   - **Critical path:** T7, T8, T9, T10, T11, T13, T14, T15, T16, T17, T18. T8 and T9 are the largest.
 - **Sizes, anchored on #4726's landed plan** (`docs/plans/2026-11-13-projects-from-github-plan.md`). Its deliveries were:
   - `f6ad209`: validator, subcommand and harness, 13 files, +2207;
@@ -800,7 +824,7 @@ Every merge to `main` deploys (`.github/workflows/deploy.yml`, no path filter). 
 
 ## Release binding
 
-- **Targets:** merge 1's PR merge and merge 2's PR merge. Each deploys to Fly through `.github/workflows/deploy.yml`, and each is that merge's first real run. There is no versioned release.
+- **Targets:** merge 1's PR merge and merge 2's PR merge. Each deploys to Fly through `.github/workflows/deploy.yml`, and each is that merge's first real run. There is no versioned release. After merge 2, the next batched PR's deploy carries the 2026-12-15 amendment, and its first Fly release opens T19's window (D16).
 - **Branch posture:**
   - Each task works on its own worktree branch.
   - The lead stacks the branches in D3's order on one delivery branch per merge.
@@ -822,6 +846,7 @@ None became a task by inference. These are for the lead.
 
   Options:
   - **(a)** Re-run merge 2's `Deploy` workflow run while the switch is set. This redeploys the same commit to Fly.
+    - Amended 2026-12-15: once the next batched PR has deployed, merge 2's run would redeploy an older commit than `main`. Read (a) as re-running the newest `Deploy` run on `main`, which redeploys `main`'s current commit, once both of T19's readings are recorded.
   - **(b)** Land a trivial change to `main` while the switch is set.
   - **(c)** Add `workflow_dispatch` to `deploy.yml`. This is a spec change, and it moves the workflow shape that R-35 pins.
 
@@ -839,3 +864,9 @@ None became a task by inference. These are for the lead.
 - **SG5: the Python edge suite runs in no CI job,** as Playwright does today. Each run is recorded in the delivery's report (D4). A CI job would change the workflow files and the action-pin site counts that R-35 pins.
 
   **Recommendation:** file a follow-up task to wire `tests/edge/` into CI with its own R-35-style assertions. This is parked, not deferred: nothing fires it. It resurfaces at T18's report.
+- **SG6: the window does not say what a release inside it does.** The spec defines "no deploy" as no new `fly releases` entry during the window, and it extends the window only when no qualifying pair exists. It does not say what happens when an entry does appear: whether the window restarts at the new release, or whether a pair or an SC-1 reading that spans it is void. It also does not say whether SC-1's two reads, taken after SC-14's second qualifying run, must fall before the window closes. T19 carries only what the spec states. No hold: the question arises only if a release lands, or SC-1's reads would fall after close.
+
+  **Recommendation:** a release inside the window voids any pair or SC-1 reading that spans it, and the window restarts at that release with the same rules. The window also stays open until SC-1's second read is taken. This is a spec decision for the lead or Peter, not the plan's.
+- **SG7: the amended spec is not locked.** The 2026-12-15 amendments (Purpose) put the spec at blob `947bd0de709176f2701a3bdd8428a88ec8462c58`, which drifts from `brief/live-lists-and-blog-move/spec-locked`. `git diff --quiet` against the tag exits 1, so lock-test limb 2 fails. This plan's edits to T13, T18, T19, T20, D16 and SG1 follow that unlocked text. The frontmatter pin stays at the lock until a new lock tag exists.
+
+  **Recommendation:** when the amendment lands, Puck re-cuts the spec's lock tag, and the plan's `spec_version` is re-pinned to it. Until then, the lead states the decomposer's lock confirmation for the amended text by path.
