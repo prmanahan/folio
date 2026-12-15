@@ -343,3 +343,50 @@ describe('review fixes: what a red prints', () => {
 		expect(logs.text()).not.toContain('B'.repeat(2049));
 	});
 });
+
+describe('SC-14: the green path prints the judged second read\'s times (#4853)', () => {
+	// The first read is served different, distinguishable times so a print of the wrong read fails.
+	const FIRST = ok(body(T0 - 7000, T0 - 8000, T0 - 9000));
+	const served = () => {
+		const now = Date.now();
+		return { projects: iso(now - 3000), articles: iso(now - 4000), started_at: iso(now - 5000) };
+	};
+
+	it('prints projects, articles and started_at exactly as served by the second read, and nothing else new', async () => {
+		let times;
+		const r = await run((i) => {
+			if (i === 0) return FIRST;
+			times = served();
+			return ok(JSON.stringify(times));
+		});
+		expect(r.code).toBe(0);
+		expect(logs.text().split('\n')).toEqual([
+			'first read (not judged): status 200',
+			'green: both lists are fresh',
+			`projects: ${times.projects}`,
+			`articles: ${times.articles}`,
+			`started_at: ${times.started_at}`,
+		]);
+	});
+
+	it('prints no time from the first read', async () => {
+		const r = await run((i) => (i === 0 ? FIRST : ok(JSON.stringify(served()))));
+		expect(r.code).toBe(0);
+		for (const t of [T0 - 7000, T0 - 8000, T0 - 9000]) expect(logs.text()).not.toContain(iso(t));
+	});
+
+	it('prints only grammar-validated times, so no output line can start with ::', async () => {
+		await run((i) => (i === 0 ? FIRST : ok(JSON.stringify(served()))));
+		for (const l of logs.text().split('\n')) {
+			expect(l.startsWith('::'), l).toBe(false);
+			if (/^(projects|articles|started_at): /.test(l)) expect(l).toMatch(/: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+		}
+	});
+
+	it('a red second read prints no times line and not the green line', async () => {
+		const r = await run((i) => (i === 0 ? FIRST : new Response('down', { status: 503 })));
+		expect(r.code).toBe(1);
+		expect(logs.text()).not.toContain('green:');
+		expect(logs.text()).not.toMatch(/^(projects|articles|started_at): /m);
+	});
+});

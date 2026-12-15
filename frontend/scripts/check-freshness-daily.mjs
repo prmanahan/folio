@@ -103,6 +103,12 @@ async function main() {
 		const reason = judge(second, Date.now());
 		if (reason === null) {
 			console.log('green: both lists are fresh');
+			// SC-14 reads these from the run log. Only here, after judge() has matched each against the
+			// fetched_at grammar, so nothing unvalidated from the server reaches the log.
+			const { projects, articles, started_at: startedAt } = JSON.parse(second.text);
+			console.log(`projects: ${projects}`);
+			console.log(`articles: ${articles}`);
+			console.log(`started_at: ${startedAt}`);
 			return 0;
 		}
 		report(reason, second);
