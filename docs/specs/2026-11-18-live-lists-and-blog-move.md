@@ -590,6 +590,7 @@ Each merge (see **Landings**) has its own first run in production, attended, wit
     - **Opens** at the first Fly release made by the deploy of the batched PR that carries this amendment, which its merge to `main` deploys. Merge 2's report records that release number when it happens.
     - **Lasts** 48 hours.
     - **No deploy** means no new entry in `fly releases -a folio-prmanahan` during the window. A deploy, a rollback and a secret change each make one.
+    - **A release inside the window** voids any SC-14 pair or SC-1 reading that spans it, and restarts the window from that release. The window stays open until SC-1's second read is recorded, even past 48 hours.
     - **A qualifying pair** is two daily runs whose `green:` lines carry GitHub Actions timestamps more than 24 hours apart.
     - **Extension.** If the window holds no qualifying pair, it extends by one day, and again one day at a time until a pair exists. Peter is told at each extension. The extension is from the option he picked: "If the runs land badly it can still miss, and then we extend by a day".
     - **Order.** Peter makes SC-1's description change at window open, before the first daily run. SC-1's two reads are taken after SC-14's second qualifying run. No human action then falls between the SC-14 pair, so SC-1's actions need no exemption from SC-14's "no human action".
