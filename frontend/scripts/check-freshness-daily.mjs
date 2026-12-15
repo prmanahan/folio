@@ -3,7 +3,8 @@
 // Reads https://peter.manahan.io/api/lists/freshness, waits 150 s, reads again, and judges only the
 // second read: green when it answers 200 with exactly the freshness shape and both list times lie
 // within [now - 48 h, now + skew], both ends inclusive. Anything else is red: the body or the error
-// is printed and the exit code is 1.
+// is printed and the exit code is 1. On green it prints the judged second read's projects, articles
+// and started_at times, which SC-14 reads from the run log.
 //
 // A control, so it is held small: it loads no module, reads no environment, and takes no
 // dependency. R-35's tests scan this file's source for the modules it may load and the words it

@@ -2,7 +2,8 @@
 #
 # Reads https://peter.manahan.io/api/lists/freshness, waits 150 s, reads again, and goes red unless
 # both list times in the second read are within [now - 48 h, now + 5 min]. A red run emails the
-# repository owner through GitHub's own failed-workflow notice, which is the alert path.
+# repository owner through GitHub's own failed-workflow notice, which is the alert path. A green run
+# logs the second read's projects, articles and started_at times, which SC-14 reads.
 #
 # A control, so it is held small: no secret, no environment, no env, `contents: read` only, and
 # nothing but the two scripted steps. deploy-workflow.test.ts asserts each of those.

@@ -346,16 +346,18 @@ describe('review fixes: what a red prints', () => {
 
 describe('SC-14: the green path prints the judged second read\'s times (#4853)', () => {
 	// The first read is served different, distinguishable times so a print of the wrong read fails.
-	const FIRST = ok(body(T0 - 7000, T0 - 8000, T0 - 9000));
+	// A factory: a Response body can be read once, so each handler call needs its own.
+	const FIRST = () => ok(body(T0 - 7000, T0 - 8000, T0 - 9000));
 	const served = () => {
 		const now = Date.now();
 		return { projects: iso(now - 3000), articles: iso(now - 4000), started_at: iso(now - 5000) };
 	};
+	const TIMES_LINE = /^(projects|articles|started_at): /m;
 
 	it('prints projects, articles and started_at exactly as served by the second read, and nothing else new', async () => {
 		let times;
 		const r = await run((i) => {
-			if (i === 0) return FIRST;
+			if (i === 0) return FIRST();
 			times = served();
 			return ok(JSON.stringify(times));
 		});
@@ -370,23 +372,50 @@ describe('SC-14: the green path prints the judged second read\'s times (#4853)',
 	});
 
 	it('prints no time from the first read', async () => {
-		const r = await run((i) => (i === 0 ? FIRST : ok(JSON.stringify(served()))));
+		const r = await run((i) => (i === 0 ? FIRST() : ok(JSON.stringify(served()))));
 		expect(r.code).toBe(0);
+		expect(logs.text()).toContain('first read (not judged): status 200');
 		for (const t of [T0 - 7000, T0 - 8000, T0 - 9000]) expect(logs.text()).not.toContain(iso(t));
 	});
 
-	it('prints only grammar-validated times, so no output line can start with ::', async () => {
-		await run((i) => (i === 0 ? FIRST : ok(JSON.stringify(served()))));
-		for (const l of logs.text().split('\n')) {
-			expect(l.startsWith('::'), l).toBe(false);
-			if (/^(projects|articles|started_at): /.test(l)) expect(l).toMatch(/: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+	it('a hostile 200 body is red and none of its text is printed as a time or as a :: line', async () => {
+		const now = () => Date.now();
+		const hostile = [
+			{ projects: 'x\n::error::y', articles: iso(now()), started_at: iso(now()) },
+			{ projects: iso(now()), articles: iso(now()), started_at: 'x\n::error::y' },
+		];
+		for (const h of hostile) {
+			logs.restore();
+			logs = captureLogs();
+			const r = await run((i) => (i === 0 ? FIRST() : ok(JSON.stringify(h))));
+			expect(r.code).toBe(1);
+			expect(logs.text()).not.toContain('green:');
+			expect(logs.text()).not.toMatch(TIMES_LINE);
+			for (const l of logs.text().split('\n')) expect(l.startsWith('::'), l).toBe(false);
 		}
 	});
 
-	it('a red second read prints no times line and not the green line', async () => {
-		const r = await run((i) => (i === 0 ? FIRST : new Response('down', { status: 503 })));
+	it('a 503 second read is red with its status and prints no times line', async () => {
+		const r = await run((i) => (i === 0 ? FIRST() : new Response('down', { status: 503 })));
 		expect(r.code).toBe(1);
+		expect(logs.text()).toContain('RED: status 503');
+		expect(logs.text()).not.toContain('RED: unexpected');
 		expect(logs.text()).not.toContain('green:');
-		expect(logs.text()).not.toMatch(/^(projects|articles|started_at): /m);
+		expect(logs.text()).not.toMatch(TIMES_LINE);
 	});
+
+	for (const [name, make, reason] of [
+		['stale', (now) => body(now - H48_MS - 1, now, now - 1), 'RED: projects is more than 48 h old'],
+		['ahead of the skew', (now) => body(now, now + SKEW_MS + 1, now - 1), 'RED: articles is more than 5 minutes ahead of now'],
+	]) {
+		it(`a well-formed 200 body the judge rejects (${name}) is red with its reason and prints no times line`, async () => {
+			const r = await run((i) => (i === 0 ? FIRST() : ok(make(Date.now()))));
+			expect(r.code).toBe(1);
+			expect(logs.text()).toContain(reason);
+			expect(logs.text()).not.toContain('RED: unexpected');
+			expect(logs.text()).not.toContain('green:');
+			// The red path prints the body once, as one quoted JSON string on a `body:` line, never as a times line.
+			expect(logs.text()).not.toMatch(TIMES_LINE);
+		});
+	}
 });
