@@ -581,10 +581,11 @@ Each merge (see **Landings**) has its own first run in production, attended, wit
   - `/projects` shows the list;
   - `fly logs` shows one refresh summary line carrying R-30's fields;
   - `fly secrets list` holds no GitHub token (intake SC-13).
-- **Parked readings, 24 to 48 hours after the run.** The next three readings are parked, not deferred (P-Defer DF1): nothing fires them mechanically. Cadence: merge 2's report stays open until all three are recorded, and Peter checks it at the next routine update after merge + 48 hours.
+- **Parked readings, in a no-deploy window after the next batched redeploy.** The next two readings, SC-1 and SC-14, are parked, not deferred (P-Defer DF1): nothing fires them mechanically. They are not anchored to merge 2's run. Both are taken in a window with no deploy, after the next batched redeploy (Peter, 2026-12-15: "Merge first, then window"). Cadence: merge 2's report stays open until both are recorded, and Peter checks it at the next routine update after the window closes.
+  - **Open: the window's length.** SC-14 needs two daily runs more than 24 hours apart with no deploy between them, and SC-1 needs a read 24 hours or more after the change, then a second read once the refresh bound has passed. A window of exactly 24 hours holds neither. The length is Peter's to set (#4853).
 - **Intake SC-1 (parked).** No deploy follows a GitHub description change. A first freshness read, made 24 hours or more after the change, wakes the machine. A second read, made once the refresh bound has passed, shows a `projects` time later than the change, and `/projects` then shows the change.
-- **Intake SC-14 (parked).** Two of the daily check's judged second reads, made more than 24 hours apart, show both lists' times advanced between them, with no human action.
-- **Log retention (parked).** PK-2 relies on a 48-hour look-back. Write a marker line at the run and read it back with `fly logs` 48 hours later. Record the result. PK-2 is unverified until then.
+- **Intake SC-14 (parked).** Two of the daily check's judged second reads, made more than 24 hours apart, show both lists' times advanced between them, with no human action. The times are read from those two daily runs' logs, where the daily check prints both lists' refresh times (Peter, 2026-12-15).
+- **Log retention (measured 2026-12-15: no 48-hour look-back).** PK-2 relies on a 48-hour look-back. Marker lines were written at merge 2's first run: the start line at 2026-11-24T19:44:47Z and the refresh line at 19:44:48Z (brain activity 13312). On 2026-12-15 Bolt ran `fly logs -a folio-prmanahan --no-tail`, and the same with `--json`. Each returned exactly 100 entries, spanning about 78 minutes (12:56:56Z to 14:14:34Z), and the marker lines were unreachable. This measures the `fly logs` instrument, not Fly's actual retention. A 48-hour look-back is not available through `fly logs`, so PK-2, and anything relying on that look-back, stays unverified. Signed as the known gap "PK-2 look-back not available" under **Known gaps (signed at spec-exit)**.
 - **Alert path positive control** (Warden F-10). Observe one red run of each check reaching Peter by GitHub notification. A drill of the runbook below on `articles` produces both:
   - the daily check: leave the switch set across the first *scheduled* run, so a cron-fired red is observed. A run dispatched by hand notifies the dispatcher, which proves nothing about the schedule. Until a scheduled red is seen, the report labels the scheduled alert path unverified;
   - the post-deploy job, on any deploy-workflow run while the switch is set.
@@ -667,6 +668,16 @@ These lines are signed in this spec. The locked Frame's known-gaps list is not e
   - Effect: the shipped client could trust a non-system root or resolve a source elsewhere, while every R-2 to R-5 test still passes, because those tests run on the seam.
   - Holding control: the seam is gated by `#[cfg(test)]`, and the one-constructor and seam clauses are review-checked; only a source change can loosen them. No test or detector holds them.
   - Signed by Peter, 2026-11-19.
+- **Scheduled workflows can be disabled.**
+  - Actor: none. This is a GitHub platform behaviour, not an actor's action.
+  - Effect: on a public repository, GitHub can disable the scheduled workflows `.github/workflows/freshness-daily.yml` and `.github/workflows/audit.yml` after 60 days without repository activity, which silently stops the daily alert.
+  - Holding control: Peter's regular pushes reset the clock, and the post-deploy freshness check runs on every deploy. The Frame parks the same failure as PK-1, on a monthly cadence, and records the 60-day figure there as unverified.
+  - Signed by Peter, 2026-11-24, after spec-exit (AskUserQuestion; brain activity 13316): "Sign as known gap (Recommended)".
+- **PK-2 look-back not available.**
+  - Actor: none. This is a limit of the `fly logs` instrument, not an actor's action.
+  - Effect: `fly logs -a folio-prmanahan --no-tail` returned exactly 100 entries, about 78 minutes, when measured on 2026-12-15, so a 48-hour look-back is not available through `fly logs`. PK-2, and anything relying on that look-back, stays unverified. The measurement is of `fly logs`, not of Fly's actual retention (**First real run**, log retention).
+  - Holding control: none.
+  - Signed by Peter, 2026-12-15, after spec-exit (AskUserQuestion, on PK-2): "Record as a known gap (Recommended)".
 
 ## Disposition of the Frame's carried items
 
@@ -732,7 +743,7 @@ One row per entry or sub-entry of the Frame's `## Carried to the spec`.
 | DSP-56 | Record the P-RustDefault departure in `CLAUDE.md` | First real run, routed to the plan |
 | DSP-57 | TH-16 fixture on `/api/lists/projects` | R-24 acceptance |
 | DSP-58 | A `{@html}` search over `frontend/src` | R-24, over `frontend/src`, with `ChatMessage.svelte` and `MarkdownEditor.svelte` as the allowed hits |
-| DSP-59 | Fly log retention, measured before PK-2 relies on it | First real run (marker read back at 48 h) |
+| DSP-59 | Fly log retention, measured before PK-2 relies on it | First real run, log retention: measured 2026-12-15, no 48-hour look-back through `fly logs`, so PK-2 stays unverified. Known gaps, "PK-2 look-back not available" |
 
 No carried item is unplaced.
 
