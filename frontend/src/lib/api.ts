@@ -1,4 +1,4 @@
-import type { Profile, Experience, Skill, Education, Link, FaqSuggestion, FitVerdict, Agent } from './types';
+import type { Profile, Experience, Skill, Education, Link, FaqSuggestion, FitVerdict, Agent, Patent } from './types';
 
 const BASE = '/api';
 
@@ -15,6 +15,7 @@ export const api = {
 	getExperience: () => get<Experience[]>('/experience'),
 	getSkills: () => get<Skill[]>('/skills'),
 	getEducation: () => get<Education[]>('/education'),
+	getPatents: () => get<Patent[]>('/patents'),
 	getLinks: () => get<Link[]>('/links'),
 	getAgents: () => get<Agent[]>('/agents'),
 	getFaqSuggestions: () => get<FaqSuggestion[]>('/faq/suggestions'),

@@ -42,12 +42,11 @@ Communicate in {name}'s style — direct, compressed, no filler.
 pub const SECTION_CUSTOM_INSTRUCTIONS: &str = "\n## CUSTOM INSTRUCTIONS\n";
 pub const SECTION_ABOUT: &str = "\n## ABOUT\n";
 pub const SECTION_EXPERIENCE: &str = "\n## WORK EXPERIENCE\n";
-pub const SECTION_SKILLS: &str = "\n## SKILLS SELF-ASSESSMENT\n";
-pub const SECTION_SKILLS_STRONG: &str = "### Strong\n";
-pub const SECTION_SKILLS_MODERATE: &str = "### Moderate\n";
-pub const SECTION_SKILLS_GAPS: &str = "### Gaps\n";
+pub const SECTION_SKILLS: &str = "\n## SKILLS\n";
 pub const SECTION_GAPS: &str = "\n## EXPLICIT GAPS & WEAKNESSES\n";
 pub const SECTION_EDUCATION: &str = "\n## EDUCATION\n";
+pub const SECTION_PATENTS: &str = "\n## PATENTS\n\
+{name} is a named inventor on these granted US patents:\n";
 pub const SECTION_VALUES: &str = "\n## VALUES & CULTURE FIT\n";
 
 // Decision 4: FAQ verbatim-first instruction

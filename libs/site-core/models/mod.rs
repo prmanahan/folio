@@ -6,6 +6,7 @@ pub mod gaps;
 pub mod instructions;
 pub mod link;
 pub mod page_hits;
+pub mod patent;
 pub mod profile;
 pub mod skill;
 pub mod values;

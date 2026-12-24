@@ -31,8 +31,6 @@ export interface Skill {
 	id: number;
 	skill_name: string;
 	category: string;
-	years_experience: number;
-	last_used: string;
 }
 
 export interface Education {
@@ -42,6 +40,14 @@ export interface Education {
 	location: string;
 	start_year: string;
 	end_year: string;
+}
+
+export interface Patent {
+	id: number;
+	number: string;
+	title: string;
+	granted: string;
+	assignee: string;
 }
 
 export interface Link {

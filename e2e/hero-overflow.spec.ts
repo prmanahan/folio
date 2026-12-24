@@ -16,7 +16,7 @@
  */
 
 import type { Page } from '@playwright/test';
-import { test, expect, mockPublicApi } from './fixtures';
+import { test, expect, mockPublicApi, REALISTIC_SKILLS } from './fixtures';
 
 // pitch_long is the actual 700+ char pitch from peter.manahan.io captured
 // 2026-04-13. pitch_short is a representative ≤280-char tweet-length pitch
@@ -45,19 +45,12 @@ const LIVE_LINKS = [
   { id: 3, label: 'Email', url: 'mailto:prmanahan@pm.me', icon: 'mail', sort_order: 3 },
 ];
 
-const LIVE_SKILLS = [
-  { id: 1, skill_name: 'Rust', category: 'strong', years_experience: 3, last_used: '2026' },
-  { id: 2, skill_name: 'Java', category: 'strong', years_experience: 15, last_used: '2024' },
-  { id: 3, skill_name: 'TypeScript', category: 'strong', years_experience: 8, last_used: '2026' },
-  { id: 4, skill_name: 'Python', category: 'moderate', years_experience: 5, last_used: '2025' },
-];
-
 async function mockLiveProfile(page: Page) {
   // The layout's other calls (faq suggestions etc.) first, then the live data on top.
   await mockPublicApi(page);
   await page.route('**/api/profile', (route) => route.fulfill({ json: LIVE_PROFILE }));
   await page.route('**/api/links', (route) => route.fulfill({ json: LIVE_LINKS }));
-  await page.route('**/api/skills', (route) => route.fulfill({ json: LIVE_SKILLS }));
+  await page.route('**/api/skills', (route) => route.fulfill({ json: REALISTIC_SKILLS }));
 }
 
 // Test matrix from spec §Test Expectations — the seven viewports the bug
@@ -111,6 +104,22 @@ test.describe('hero hub vertical overflow regression (task #382)', () => {
       expect(bannerBox).not.toBeNull();
       const bannerBottom = bannerBox!.y + bannerBox!.height;
       expect(bannerBottom).toBeLessThanOrEqual(vp.height + 8);
+    });
+  }
+
+  // #5142 F2: with 44 skills the conveyor has to stay readable. Speed = half the track / duration.
+  for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    test(`banner scrolls at a readable speed with 44 skills at ${vp.width}px`, async ({ page }) => {
+      await mockLiveProfile(page);
+      await page.setViewportSize(vp);
+      await page.goto('/');
+      const track = page.locator('.banner-track');
+      await expect(track.locator('.skill-name')).toHaveCount(88);
+      await expect
+        .poll(() => track.evaluate((el: HTMLElement) => el.offsetWidth / 2 / parseFloat(getComputedStyle(el).animationDuration)))
+        .toBeLessThanOrEqual(100);
+      const speed = await track.evaluate((el: HTMLElement) => el.offsetWidth / 2 / parseFloat(getComputedStyle(el).animationDuration));
+      expect(speed).toBeGreaterThanOrEqual(40);
     });
   }
 

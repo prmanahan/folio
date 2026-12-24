@@ -43,6 +43,11 @@ const MIGRATIONS: &[(i32, &str, &str)] = &[
         "live_lists",
         include_str!("../../../migrations/008_live_lists.sql"),
     ),
+    (
+        9,
+        "patents",
+        include_str!("../../../migrations/009_patents.sql"),
+    ),
 ];
 
 /// Ensure the migrations tracking table exists.
@@ -423,8 +428,8 @@ mod tests {
         run_migrations_with(&conn, &MIGRATIONS[..7]).unwrap();
         let before = table_sql(&conn);
         assert!(!before.contains_key("live_lists"), "setup: 008 not applied");
-        // When the remaining migration runs
-        run_migrations(&conn).unwrap();
+        // When 008 runs
+        run_migrations_with(&conn, &MIGRATIONS[..8]).unwrap();
         let after = table_sql(&conn);
         // Then every table that existed has the identical stored schema,
         // and the only addition is live_lists
@@ -433,6 +438,21 @@ mod tests {
         }
         let added: Vec<&String> = after.keys().filter(|k| !before.contains_key(*k)).collect();
         assert_eq!(added, vec!["live_lists"]);
+    }
+
+    /// #5142 B3: 009 is additive.
+    #[test]
+    fn migration_009_leaves_every_existing_table_schema_unchanged() {
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations_with(&conn, &MIGRATIONS[..8]).unwrap();
+        let before = table_sql(&conn);
+        run_migrations_with(&conn, &MIGRATIONS[..9]).unwrap();
+        let after = table_sql(&conn);
+        for (name, sql) in &before {
+            assert_eq!(after.get(name), Some(sql), "table {name} changed");
+        }
+        let added: Vec<&String> = after.keys().filter(|k| !before.contains_key(*k)).collect();
+        assert_eq!(added, vec!["patents"]);
     }
 
     #[test]
@@ -462,5 +482,33 @@ mod tests {
             })
             .ok();
         assert_eq!(recorded.as_deref(), Some("live_lists"));
+    }
+
+    /// #5142: a database already at migration 008 holding the old band-category
+    /// skill rows migrates forward, keeps every row and column value, and
+    /// serves them.
+    #[test]
+    fn database_with_old_skill_rows_migrates_and_serves() {
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations_with(&conn, &MIGRATIONS[..8]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO skills (skill_name, category, years_experience, last_used, self_rating)
+             VALUES ('Old strong', 'strong', 9, '2024', 5),
+                    ('Old gap', 'gap', 0, '', 1);",
+        )
+        .unwrap();
+
+        run_migrations(&conn).unwrap();
+
+        let served = serde_json::to_value(crate::models::skill::list_public(&conn).unwrap());
+        assert_eq!(
+            served.unwrap(),
+            serde_json::json!([
+                {"id": 1, "skill_name": "Old strong", "category": "strong"},
+                {"id": 2, "skill_name": "Old gap", "category": "gap"},
+            ])
+        );
+        let all = crate::models::skill::list_all(&conn).unwrap();
+        assert_eq!((all[0].years_experience, all[0].self_rating), (9, 5));
     }
 }

@@ -6,6 +6,7 @@ pub mod experience;
 pub mod faq;
 pub mod links;
 pub mod lists;
+pub mod patents;
 pub mod profile;
 pub mod skills;
 
@@ -49,6 +50,7 @@ pub fn public_router() -> Router<DbState> {
         .merge(experience::routes())
         .merge(skills::routes())
         .merge(education::routes())
+        .merge(patents::routes())
         .merge(links::routes())
         .merge(faq::routes())
         .merge(agents::routes())

@@ -12,3 +12,10 @@ class MockIntersectionObserver {
 }
 
 (globalThis as Record<string, unknown>).IntersectionObserver = MockIntersectionObserver;
+
+// Mock ResizeObserver for jsdom (used by SkillsBanner's bind:offsetWidth)
+(globalThis as Record<string, unknown>).ResizeObserver = class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+};

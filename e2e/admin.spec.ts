@@ -102,7 +102,8 @@ test.describe('Admin — skills CRUD', () => {
     // Fill in the skill name field
     await page.locator('#field-skill-name').fill('E2E Test Skill');
     await page.locator('#field-category').fill('Testing');
-    await page.locator('#field-years-experience').fill('7');
+    await expect(page.getByLabel('Area')).toHaveValue('Testing');
+    await expect(page.getByLabel(/years|last used|rating/i)).toHaveCount(0);
 
     // Save
     await page.getByRole('button', { name: 'Save' }).click();
@@ -110,8 +111,8 @@ test.describe('Admin — skills CRUD', () => {
     // Should return to list and show the new skill
     await expect(page.getByRole('heading', { name: 'Skills' })).toBeVisible({ timeout: 10000 });
     await expect(page.getByText('E2E Test Skill', { exact: true })).toBeVisible({ timeout: 5000 });
-    // The body the page sent is a valid SkillInput (the mock answers 422 otherwise), with the typed number as a number
-    expect(store.lastBody).toMatchObject({ skill_name: 'E2E Test Skill', category: 'Testing', years_experience: 7 });
+    // The body the page sent is a valid SkillInput (the mock answers 422 otherwise)
+    expect(store.lastBody).toMatchObject({ skill_name: 'E2E Test Skill', category: 'Testing' });
   });
 
   test('can edit a skill', async ({ page }) => {

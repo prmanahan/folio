@@ -1,25 +1,28 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
-	import type { Profile, Skill, Experience, Education } from '#lib/types.ts';
+	import type { Profile, Skill, Experience, Education, Patent } from '#lib/types.ts';
 	import SkillsPillMatrix from '#lib/components/SkillsPillMatrix.svelte';
 	import ExperienceSection from '#lib/components/ExperienceSection.svelte';
 	import EducationSection from '#lib/components/EducationSection.svelte';
+	import PatentsSection from '#lib/components/PatentsSection.svelte';
 
 	let profile: Profile | null = $state(null);
 	let skills: Skill[] = $state([]);
 	let experiences: Experience[] = $state([]);
 	let education: Education[] = $state([]);
+	let patents: Patent[] = $state([]);
 	let error: string | null = $state(null);
 	let loading = $state(true);
 
 	onMount(async () => {
 		try {
-			[profile, skills, experiences, education] = await Promise.all([
+			[profile, skills, experiences, education, patents] = await Promise.all([
 				api.getProfile(),
 				api.getSkills(),
 				api.getExperience(),
 				api.getEducation(),
+				api.getPatents(),
 			]);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Failed to load';
@@ -45,7 +48,7 @@
 			</div>
 		{:else}
 			<!--
-				Section order per amendment: Bio → Skills → Experience → Education.
+				Section order per amendment: Bio → Skills → Experience → Education → Patents.
 				Each section has an `id` anchor for deep linking.
 				ExperienceSection and EducationSection render their own <section> + <h2> internally —
 				the .section-anchor wrapper provides the ID target without creating nested sections.
@@ -84,6 +87,13 @@
 			<div class="section-anchor" id="education" data-testid="resume-section-education">
 				<EducationSection education={education} />
 			</div>
+
+			<!-- Section 4: Patents — no anchor at all when the list is empty -->
+			{#if patents.length > 0}
+				<div class="section-anchor" id="patents" data-testid="resume-section-patents">
+					<PatentsSection {patents} />
+				</div>
+			{/if}
 		{/if}
 	</div>
 </div>
