@@ -72,6 +72,7 @@
 
   async function handleSave() {
     saving = true;
+    const wasUpdate = editingId !== null;
     try {
       if (editingId !== null) {
         await updateExperience(editingId, form);
@@ -82,7 +83,7 @@
       editingId = null;
       creatingNew = false;
       isDirty = false;
-      toastMessage = editingId !== null ? 'Experience updated' : 'Experience created';
+      toastMessage = wasUpdate ? 'Experience updated' : 'Experience created';
       toastType = 'success';
     } catch (err) {
       toastMessage = err instanceof Error ? err.message : 'Failed to save';

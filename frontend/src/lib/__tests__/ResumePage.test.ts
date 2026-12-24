@@ -8,12 +8,13 @@ vi.mock('#lib/api.ts', () => ({
 		getSkills: vi.fn(),
 		getExperience: vi.fn(),
 		getEducation: vi.fn(),
+		getPatents: vi.fn(),
 	},
 }));
 
 import ResumePage from '../../routes/(public)/resume/+page.svelte';
 import { api } from '#lib/api.ts';
-import type { Profile, Skill, Experience, Education } from '#lib/types.ts';
+import type { Profile, Skill, Experience, Education, Patent } from '#lib/types.ts';
 
 const mockProfile: Profile = {
 	name: 'Alex Rivera',
@@ -32,9 +33,14 @@ const mockProfile: Profile = {
 };
 
 const mockSkills: Skill[] = [
-	{ id: 1, skill_name: 'Rust', category: 'strong', years_experience: 3, last_used: '2026' },
-	{ id: 2, skill_name: 'Python', category: 'moderate', years_experience: 5, last_used: '2025' },
-	{ id: 3, skill_name: 'Elixir', category: 'gap', years_experience: 1, last_used: '2023' },
+	{ id: 1, skill_name: 'Rust', category: 'Languages' },
+	{ id: 2, skill_name: 'Python', category: 'Languages' },
+	{ id: 3, skill_name: 'Elixir', category: 'Platforms' },
+];
+
+const mockPatents: Patent[] = [
+	{ id: 1, number: 'US 0,000,001 B1', title: 'First invention', granted: '2001', assignee: 'Example Corp' },
+	{ id: 2, number: 'US 0,000,002 B2', title: 'Second invention', granted: '2002', assignee: 'Example Corp' },
 ];
 
 const mockExperiences: Experience[] = [
@@ -68,6 +74,7 @@ beforeEach(() => {
 	vi.mocked(api.getSkills).mockResolvedValue(mockSkills);
 	vi.mocked(api.getExperience).mockResolvedValue(mockExperiences);
 	vi.mocked(api.getEducation).mockResolvedValue(mockEducation);
+	vi.mocked(api.getPatents).mockResolvedValue(mockPatents);
 });
 
 describe('Resume page', () => {
@@ -84,6 +91,7 @@ describe('Resume page', () => {
 		vi.mocked(api.getSkills).mockReturnValue(new Promise(() => {}));
 		vi.mocked(api.getExperience).mockReturnValue(new Promise(() => {}));
 		vi.mocked(api.getEducation).mockReturnValue(new Promise(() => {}));
+		vi.mocked(api.getPatents).mockReturnValue(new Promise(() => {}));
 		render(ResumePage);
 		expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
 	});
@@ -109,7 +117,7 @@ describe('Resume page', () => {
 		});
 	});
 
-	it('renders sections in order: Bio → Skills → Experience → Education', async () => {
+	it('renders sections in order: Bio → Skills → Experience → Education → Patents', async () => {
 		const { container } = render(ResumePage);
 		await waitFor(() => {
 			expect(screen.getByTestId('resume-section-skills')).toBeInTheDocument();
@@ -117,7 +125,7 @@ describe('Resume page', () => {
 
 		const anchors = container.querySelectorAll('.section-anchor');
 		const ids = Array.from(anchors).map((el) => el.id);
-		expect(ids).toEqual(['bio', 'skills', 'experience', 'education']);
+		expect(ids).toEqual(['bio', 'skills', 'experience', 'education', 'patents']);
 	});
 
 	it('has id="skills" anchor for deep linking', async () => {
@@ -219,5 +227,38 @@ describe('Resume page', () => {
 		expect(container.querySelector('[data-testid="resume-section-skills"]')?.getAttribute('aria-hidden')).toBeNull();
 		expect(container.querySelector('[data-testid="resume-section-experience"]')?.getAttribute('aria-hidden')).toBeNull();
 		expect(container.querySelector('[data-testid="resume-section-education"]')?.getAttribute('aria-hidden')).toBeNull();
+	});
+
+	// ----- Patents section (#5142 F5) -----
+	it('renders the intro line and each patent after Education', async () => {
+		const { container } = render(ResumePage);
+		await waitFor(() => {
+			expect(screen.getByRole('heading', { level: 2, name: 'Patents' })).toBeInTheDocument();
+		});
+		const section = container.querySelector('#patents') as HTMLElement;
+		const text = (section.textContent ?? '').replace(/\s+/g, ' ');
+		expect(text).toContain(
+			'Two granted US patents in enterprise software installation and distribution, as named inventor:',
+		);
+		expect(text).toMatch(/US 0,000,001 B1 ?First invention ?granted 2001, assigned to Example Corp/);
+		expect(text).toMatch(/US 0,000,002 B2 ?Second invention ?granted 2002, assigned to Example Corp/);
+	});
+
+	it('hides the Patents section when the list is empty', async () => {
+		vi.mocked(api.getPatents).mockResolvedValue([]);
+		const { container } = render(ResumePage);
+		await waitFor(() => {
+			expect(screen.getByTestId('resume-section-education')).toBeInTheDocument();
+		});
+		expect(container.querySelector('#patents')).toBeNull();
+		expect(screen.queryByText(/named inventor/)).not.toBeInTheDocument();
+	});
+
+	it('shows the error state when only the patents call fails', async () => {
+		vi.mocked(api.getPatents).mockRejectedValue(new Error('patents down'));
+		render(ResumePage);
+		await waitFor(() => {
+			expect(screen.getByText('patents down')).toBeInTheDocument();
+		});
 	});
 });

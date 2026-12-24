@@ -22,6 +22,7 @@ fn test_migration_creates_all_tables() {
         "faq_responses",
         "gaps_weaknesses",
         "links",
+        "patents",
         "projects",
         "rate_limits",
         "skills",
@@ -749,4 +750,23 @@ fn migration_006_is_behaviour_preserving_over_pre_existing_experience_rows() {
         post_migration, pre_migration,
         "R-0007: the row set/order must be unchanged by the migration"
     );
+}
+
+/// #5142 B3: running the migrations twice leaves exactly two patent rows.
+#[test]
+fn migrations_run_twice_leave_two_patent_rows() {
+    let conn = common::test_db();
+    site_core::db::migrate(&conn).unwrap();
+    let tables: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'patents'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(tables, 1, "patents table missing");
+    let rows: i64 = conn
+        .query_row("SELECT COUNT(*) FROM patents", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(rows, 2);
 }

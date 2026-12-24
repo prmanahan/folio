@@ -135,9 +135,6 @@ export interface SkillFull {
 export interface SkillInput {
   skill_name: string;
   category: string;
-  years_experience: number;
-  last_used: string;
-  self_rating: number;
   evidence: string;
   honest_notes: string;
 }

@@ -8,28 +8,16 @@
 
 	let { skills }: Props = $props();
 
-	// Filter to strong + moderate only — banner shows what Peter knows, not gaps
-	let bannerSkills = $derived(
-		skills.filter((s) => s.category === 'strong' || s.category === 'moderate')
-	);
-
 	// Seamless loop: the track animates translateX(0) → translateX(-50%).
-	// For the loop to be gapless, the first half of the track (= one logical copy)
-	// must be wider than the viewport at all times. With sparse data (e.g. 2 skills),
-	// a single copy is only ~200px — far too narrow for a 1440px+ viewport.
-	//
-	// Fix: repeat the skill set REPS times per half. The track contains 2×REPS copies
-	// total. At -50%, the second half starts exactly where the first half started,
-	// producing a seamless loop regardless of viewport width.
-	//
-	// REPS=4 covers realistic data without exploding the DOM:
-	// with ~30 strong+moderate skills at ~100px each, 4×30×100 = 12000px per half —
-	// well beyond any desktop viewport. For very sparse data (<6 skills), REPS bumps
-	// to 10 to cover wide viewports without a visible seam.
-	let reps = $derived(bannerSkills.length < 6 ? 10 : 4);
-	let trackItems = $derived(
-		Array.from({ length: reps }, () => bannerSkills).flat()
-	);
+	// For the loop to be gapless, each half of the track must be wider than the
+	// viewport, so a short list is repeated within a half: at least 40 items, and
+	// 10 copies for fewer than 6 skills.
+	let reps = $derived(skills.length < 6 ? 10 : Math.ceil(40 / skills.length));
+	let halfItems = $derived(Array.from({ length: reps }, () => skills).flat());
+
+	// Scroll speed is fixed in CSS (px per second), so the duration follows the
+	// measured half width; a fixed duration would speed up as the list grows.
+	let trackWidth = $state(0);
 
 	// Intersection Observer to stop/resume scrolling when off-screen.
 	// Default isVisible = true so the animation starts immediately on mount —
@@ -65,18 +53,15 @@
 	aria-hidden="true"
 	bind:this={bannerEl}
 >
-	{#if bannerSkills.length > 0}
+	{#if skills.length > 0}
 		<div
 			class="banner-track"
 			class:paused={!isVisible}
+			bind:offsetWidth={trackWidth}
+			style:--banner-half={trackWidth ? trackWidth / 2 : null}
 		>
-			<!--
-				Track contains 2×REPS copies of bannerSkills.
-				Animation: translateX(0) → translateX(-50%).
-				At -50%, the second REPS copies are in exactly the position
-				the first REPS copies started — seamless loop with no gap.
-			-->
-			{#each [...trackItems, ...trackItems] as skill}
+			<!-- Two identical halves: at -50% the second sits where the first started. -->
+			{#each [...halfItems, ...halfItems] as skill}
 				<span class="banner-item">
 					<span class="separator">◆</span>
 					<span class="skill-name">{skill.skill_name}</span>
@@ -109,7 +94,8 @@
 		width: max-content;
 		height: 100%;
 		/* Uses translateX — no layout recalculation, GPU composited */
-		animation: conveyor 120s linear infinite;
+		--banner-speed: 60; /* px per second */
+		animation: conveyor calc(var(--banner-half, 6000) * 1s / var(--banner-speed)) linear infinite;
 		will-change: transform;
 	}
 
@@ -161,7 +147,7 @@
 		}
 
 		.banner-track {
-			animation-duration: 90s;
+			--banner-speed: 75;
 		}
 
 		.skill-name {
@@ -172,7 +158,7 @@
 	/* Desktop: faster scroll */
 	@media (min-width: 1024px) {
 		.banner-track {
-			animation-duration: 80s;
+			--banner-speed: 90;
 		}
 	}
 

@@ -3,7 +3,9 @@ use rusqlite::Connection;
 use crate::error::AppError;
 use crate::live_lists::articles::ArticlesList;
 use crate::live_lists::held::{Held, Snapshot};
-use crate::models::{education, experience, faq, gaps, instructions, profile, skill, values};
+use crate::models::{
+    education, experience, faq, gaps, instructions, patent, profile, skill, values,
+};
 use crate::projects_list::ProjectsList;
 
 use super::opaque_internal;
@@ -21,15 +23,16 @@ use super::prompts::FIT_WRAPPER_TEMPLATE;
 ///  6. Custom instructions
 ///  7. About
 ///  8. Work experience (public fields plus the private ones not dropped by #4713)
-///  9. Skills self-assessment
+///  9. Skills, under their area headings
 /// 10. Explicit gaps & weaknesses
 /// 11. Education
-/// 12. Values & culture fit
-/// 13. FAQ (verbatim-first)
-/// 14. Projects (the held copy, never the table; no section with no data yet)
-/// 15. Articles (the held copy, never the table; no section with no data yet)
-/// 16. Compensation deflection
-/// 17. Response guidelines
+/// 12. Patents
+/// 13. Values & culture fit
+/// 14. FAQ (verbatim-first)
+/// 15. Projects (the held copy, never the table; no section with no data yet)
+/// 16. Articles (the held copy, never the table; no section with no data yet)
+/// 17. Compensation deflection
+/// 18. Response guidelines
 ///
 /// Returns the raw `rusqlite::Error`; the public builders map it to the opaque
 /// AI error so SQLite text never reaches a response body (#4711 F4).
@@ -39,6 +42,7 @@ fn build_base_prompt(conn: &Connection, snapshot: &Snapshot) -> Result<String, r
     let experiences = experience::list_all(conn)?;
     let skills = skill::list_all(conn)?;
     let edu = education::list(conn)?;
+    let patents = patent::list(conn)?;
     let gaps_list = gaps::list_all(conn)?;
     let vals = values::get(conn)?;
     let faqs = faq::list_all(conn)?;
@@ -185,44 +189,32 @@ fn build_base_prompt(conn: &Connection, snapshot: &Snapshot) -> Result<String, r
         }
     }
 
-    // --- 9. Skills self-assessment ---
+    // --- 9. Skills ---
+    // `category` is free text naming the area. Areas come in order of first
+    // appearance (rows are ordered by id), and every row is listed under its
+    // own. Rows with a blank category get no heading and go first: placed any
+    // later they would read as part of the area above them.
     prompt.push_str(SECTION_SKILLS);
-
-    let strong: Vec<_> = skills.iter().filter(|s| s.category == "strong").collect();
-    let moderate: Vec<_> = skills.iter().filter(|s| s.category == "moderate").collect();
-    let gap: Vec<_> = skills.iter().filter(|s| s.category == "gap").collect();
-
-    let format_skill = |s: &&crate::models::skill::SkillFull| -> String {
-        let mut line = format!(
-            "- {} ({} yrs, {}/5)",
-            s.skill_name, s.years_experience, s.self_rating
-        );
-        if !s.evidence.is_empty() {
-            line.push_str(&format!(". Evidence: {}", s.evidence));
-        }
-        // LLM07(a) / R3: `honest_notes` is intentionally NOT interpolated.
-        // It is the most-sensitive skill field; dropped from the
-        // construction path entirely (column/struct/admin CRUD unaffected).
-        line.push('\n');
-        line
-    };
-
-    if !strong.is_empty() {
-        prompt.push_str(SECTION_SKILLS_STRONG);
-        for s in &strong {
-            prompt.push_str(&format_skill(s));
+    let mut areas: Vec<&str> = vec![""];
+    for s in &skills {
+        let area = skill_area(&s.category);
+        if !areas.contains(&area) {
+            areas.push(area);
         }
     }
-    if !moderate.is_empty() {
-        prompt.push_str(SECTION_SKILLS_MODERATE);
-        for s in &moderate {
-            prompt.push_str(&format_skill(s));
+    for area in areas {
+        if !area.is_empty() {
+            prompt.push_str(&format!("### {area}\n"));
         }
-    }
-    if !gap.is_empty() {
-        prompt.push_str(SECTION_SKILLS_GAPS);
-        for s in &gap {
-            prompt.push_str(&format_skill(s));
+        for s in skills.iter().filter(|s| skill_area(&s.category) == area) {
+            prompt.push_str(&format!("- {}", s.skill_name));
+            if !s.evidence.is_empty() {
+                prompt.push_str(&format!(". Evidence: {}", s.evidence));
+            }
+            // LLM07(a) / R3: `honest_notes` is intentionally NOT interpolated.
+            // It is the most-sensitive skill field; dropped from the
+            // construction path entirely (column/struct/admin CRUD unaffected).
+            prompt.push('\n');
         }
     }
 
@@ -245,7 +237,19 @@ fn build_base_prompt(conn: &Connection, snapshot: &Snapshot) -> Result<String, r
         ));
     }
 
-    // --- 12. Values & culture fit ---
+    // --- 12. Patents ---
+    // No rows, no section: the preamble would otherwise claim patents.
+    if !patents.is_empty() {
+        prompt.push_str(&SECTION_PATENTS.replace("{name}", &prof.name));
+        for p in &patents {
+            prompt.push_str(&format!(
+                "- {}: {} (granted {}, assigned to {})\n",
+                p.number, p.title, p.granted, p.assignee
+            ));
+        }
+    }
+
+    // --- 13. Values & culture fit ---
     prompt.push_str(SECTION_VALUES);
     if !vals.must_haves.is_empty() {
         prompt.push_str(&format!("Must-haves: {}\n", vals.must_haves));
@@ -284,25 +288,35 @@ fn build_base_prompt(conn: &Connection, snapshot: &Snapshot) -> Result<String, r
         ));
     }
 
-    // --- 13. FAQ (verbatim-first) ---
+    // --- 14. FAQ (verbatim-first) ---
     prompt.push_str(SECTION_FAQ);
     for f in &faqs {
         prompt.push_str(&format!("Q: {}\nA: {}\n\n", f.question, f.answer));
     }
 
-    // --- 14. Projects and 15. Articles: the held copies only (R-20) ---
+    // --- 15. Projects and 16. Articles: the held copies only (R-20) ---
     // Never the `projects` or `articles` tables. Both come from the one
     // snapshot, so the two lists are from the same moment.
     push_projects_section(&mut prompt, snapshot.projects.as_deref());
     push_articles_section(&mut prompt, snapshot.articles.as_deref());
 
-    // --- 16. Compensation deflection (no salary numbers) ---
+    // --- 17. Compensation deflection (no salary numbers) ---
     prompt.push_str(&COMPENSATION_DEFLECTION.replace("{name}", &prof.name));
 
-    // --- 17. Response guidelines ---
+    // --- 18. Response guidelines ---
     prompt.push_str(RESPONSE_GUIDELINES);
 
     Ok(prompt)
+}
+
+/// The area a skill is listed under: its category, or `""` (no heading) when
+/// the category is empty or only whitespace.
+fn skill_area(category: &str) -> &str {
+    if category.trim().is_empty() {
+        ""
+    } else {
+        category
+    }
 }
 
 /// The projects section (R-12, R-20): the adopted preamble, then one line per
@@ -582,26 +596,142 @@ mod tests {
         );
     }
 
+    /// The text of the skills section, from its heading to the next section.
+    fn skills_section(prompt: &str) -> &str {
+        let at = prompt.find("\n## SKILLS").expect("skills section");
+        let rest = &prompt[at..];
+        let end = rest.find("\n## EXPLICIT GAPS").expect("gaps section");
+        &rest[..end]
+    }
+
+    fn insert_skill(conn: &Connection, name: &str, category: &str, evidence: &str) {
+        conn.execute(
+            "INSERT INTO skills (skill_name, category, years_experience, self_rating,
+                                 evidence, honest_notes)
+             VALUES (?1, ?2, 17, 4, ?3, 'ZZ-private-note')",
+            rusqlite::params![name, category, evidence],
+        )
+        .unwrap();
+    }
+
+    // #5142 B2: area headings in order of first appearance, name plus optional
+    // evidence, no years, rating or band headings.
     #[test]
-    fn test_prompt_contains_skills_grouped_by_category() {
+    fn test_prompt_lists_skills_under_area_headings() {
+        let conn = setup_db();
+        insert_skill(&conn, "Java", "Languages", "Core services");
+        insert_skill(&conn, "Kafka", "Data", "");
+        insert_skill(&conn, "Rust", "Languages", "");
+        insert_skill(&conn, "Mentoring", "A brand new area", "");
+        for prompt in both_prompts(&conn, &Snapshot::default()) {
+            assert_eq!(
+                skills_section(&prompt),
+                "\n## SKILLS\n\
+                 ### Languages\n- Java. Evidence: Core services\n- Rust\n\
+                 ### Data\n- Kafka\n\
+                 ### A brand new area\n- Mentoring\n"
+            );
+            assert!(!prompt.contains("ZZ-private-note"));
+        }
+    }
+
+    // #5142: an empty or whitespace category gets no heading. Those rows are
+    // listed first, so they do not read as part of another area.
+    #[test]
+    fn test_prompt_lists_blank_category_skills_without_a_heading() {
+        let conn = setup_db();
+        insert_skill(&conn, "Java", "Languages", "");
+        insert_skill(&conn, "Loose", "", "Evidence here");
+        insert_skill(&conn, "Kafka", "Data", "");
+        insert_skill(&conn, "Spaces", " \t ", "");
+        for prompt in both_prompts(&conn, &Snapshot::default()) {
+            assert_eq!(
+                skills_section(&prompt),
+                "\n## SKILLS\n\
+                 - Loose. Evidence: Evidence here\n- Spaces\n\
+                 ### Languages\n- Java\n\
+                 ### Data\n- Kafka\n"
+            );
+        }
+    }
+
+    // #5142 B2 as a property: whatever the categories (the old band names
+    // included), no row is dropped, each sits under its own area, and areas
+    // appear in order of first appearance.
+    #[test]
+    fn test_prompt_skills_drop_no_row_whatever_the_category() {
+        const AREAS: [&str; 9] = [
+            "",
+            "  ",
+            "strong",
+            "moderate",
+            "gap",
+            "Languages",
+            "Zeta",
+            "Alpha",
+            "naïve 日本語",
+        ];
+        let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move |bound: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % bound as u64) as usize
+        };
+        for case in 0..60 {
+            let conn = setup_db();
+            let mut unheaded = String::new();
+            let mut expected: Vec<(&str, String)> = Vec::new();
+            for i in 0..next(15) {
+                let area = AREAS[next(AREAS.len())];
+                let name = format!("s-{case}-{i}");
+                let evidence = if next(2) == 0 {
+                    String::new()
+                } else {
+                    format!("ev-{i}")
+                };
+                insert_skill(&conn, &name, area, &evidence);
+                let line = if evidence.is_empty() {
+                    format!("- {name}\n")
+                } else {
+                    format!("- {name}. Evidence: {evidence}\n")
+                };
+                if area.trim().is_empty() {
+                    unheaded.push_str(&line);
+                    continue;
+                }
+                match expected.iter_mut().find(|(a, _)| *a == area) {
+                    Some((_, lines)) => lines.push_str(&line),
+                    None => expected.push((area, line)),
+                }
+            }
+            let want: String = expected
+                .iter()
+                .map(|(area, lines)| format!("### {area}\n{lines}"))
+                .collect();
+            let prompt = build_system_prompt(&conn, &Snapshot::default()).unwrap();
+            assert_eq!(
+                skills_section(&prompt),
+                format!("\n## SKILLS\n{unheaded}{want}"),
+                "case {case}"
+            );
+        }
+    }
+
+    // #5142 B4: patents follow education, both prompts, text verbatim.
+    #[test]
+    fn test_prompt_has_patents_after_education_naming_him_inventor() {
         let conn = setup_db();
         seed_all(&conn);
-        let prompt = build_system_prompt(&conn, &crate::test_projects::snapshot()).unwrap();
-        assert!(
-            prompt.contains("### Strong"),
-            "prompt must have Strong section"
-        );
-        assert!(prompt.contains("Rust"), "prompt must contain Rust skill");
-        assert!(
-            prompt.contains("### Moderate"),
-            "prompt must have Moderate section"
-        );
-        assert!(prompt.contains("Go"), "prompt must contain Go skill");
-        assert!(prompt.contains("### Gaps"), "prompt must have Gaps section");
-        assert!(
-            prompt.contains("ML/AI"),
-            "prompt must contain ML/AI gap skill"
-        );
+        for prompt in both_prompts(&conn, &Snapshot::default()) {
+            let section = "\n## PATENTS\n\
+                Jane Doe is a named inventor on these granted US patents:\n\
+                - US 7,685,595 B1: Browser-controlled installation of software on remote computer system (granted 2010, assigned to IBM)\n\
+                - US 8,904,379 B2: Centrally Controlled Proximity Based Software Installation (granted 2014, assigned to IBM)\n";
+            let at = prompt.find(section).expect("patents section");
+            assert!(prompt.find("\n## EDUCATION\n").unwrap() < at);
+            assert!(at < prompt.find("\n## VALUES").unwrap());
+        }
     }
 
     #[test]

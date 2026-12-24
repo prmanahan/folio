@@ -1,4 +1,4 @@
-import { test, expect, mockPublicApi, SEEDED_SKILLS } from './fixtures';
+import { test, expect, mockPublicApi, LONG_SKILL_NAME, REALISTIC_AREAS, REALISTIC_SKILLS, SEEDED_SKILLS } from './fixtures';
 
 /**
  * E2E tests for the /resume destination (Phase 1.5 Amendment).
@@ -7,7 +7,7 @@ import { test, expect, mockPublicApi, SEEDED_SKILLS } from './fixtures';
  * - Route renders all three sections in order: Skills → Experience → Education
  * - Deep-link anchors (#skills, #experience, #education)
  * - Breadcrumb shows [Monogram] > Resume
- * - SkillsPillMatrix pill bands (strong, moderate, gap)
+ * - SkillsPillMatrix areas, and the Patents section
  * - Skeleton loading state
  * - Responsive behavior across viewports
  * - Accessibility: section headings, aria-busy
@@ -72,53 +72,37 @@ test.describe('Resume destination — sections', () => {
   });
 });
 
-test.describe('Resume destination — pill matrix (when skills seeded)', () => {
-  test('pill matrix renders with banded skills', async ({ page }) => {
-    // Override with a skills response that has actual data
+test.describe('Resume destination — skills by area and patents', () => {
+  test.beforeEach(async ({ page }) => {
     await mockPublicApi(page);
-    await page.route('**/api/skills', (route) =>
-      route.fulfill({
-        json: [
-          { id: 1, skill_name: 'Rust', category: 'strong', years_experience: 5, last_used: '2026' },
-          { id: 2, skill_name: 'TypeScript', category: 'strong', years_experience: 6, last_used: '2026' },
-          { id: 3, skill_name: 'Python', category: 'moderate', years_experience: 4, last_used: '2025' },
-          { id: 4, skill_name: 'Go', category: 'gap', years_experience: 0, last_used: '' },
-        ],
-      })
-    );
-    await page.route('**/api/profile', (route) =>
-      route.fulfill({
-        json: {
-          name: 'Alex Rivera',
-          title: 'Software Architect',
-          pitch_short: 'Test pitch.',
-          pitch_long: 'Test pitch long.',
-          availability_status: 'open',
-        },
-      })
-    );
-    await page.route('**/api/links', (route) => route.fulfill({ json: [] }));
-    await page.route('**/api/experience', (route) => route.fulfill({ json: [] }));
-    await page.route('**/api/education', (route) => route.fulfill({ json: [] }));
+    await page.route('**/api/skills', (route) => route.fulfill({ json: REALISTIC_SKILLS }));
+  });
 
+  test('one heading per area in arrival order, every skill listed', async ({ page }) => {
     await page.goto('/resume');
-    await page.waitForLoadState('networkidle');
+    const matrix = page.getByTestId('skills-pill-matrix');
+    await expect(matrix.getByRole('heading', { level: 3 })).toHaveText(REALISTIC_AREAS.map(([area]) => area));
+    await expect(matrix.getByRole('listitem')).toHaveCount(44);
+  });
 
-    // SkillsPillMatrix should render with data
-    const pillMatrix = page.locator('[data-testid="skills-pill-matrix"]');
-    await expect(pillMatrix).toBeVisible({ timeout: 10000 });
+  test('the longest name wraps inside a 320px viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/resume');
+    const pill = page.getByRole('listitem').filter({ hasText: LONG_SKILL_NAME });
+    await expect(pill).toBeVisible();
+    const box = (await pill.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
 
-    // Strong band should be visible
-    const strongBand = page.locator('[data-testid="skill-band-strong"]');
-    await expect(strongBand).toBeVisible();
-
-    // Moderate band
-    const moderateBand = page.locator('[data-testid="skill-band-moderate"]');
-    await expect(moderateBand).toBeVisible();
-
-    // Gap (Learning) band
-    const gapBand = page.locator('[data-testid="skill-band-gap"]');
-    await expect(gapBand).toBeVisible();
+  test('patents follow education', async ({ page }) => {
+    await page.goto('/resume');
+    const patents = page.locator('#patents');
+    await expect(patents.getByRole('heading', { level: 2, name: 'Patents' })).toBeVisible();
+    await expect(patents).toContainText('granted 2001, assigned to Example Corp');
+    const education = (await page.locator('#education').boundingBox())!;
+    expect((await patents.boundingBox())!.y).toBeGreaterThan(education.y);
   });
 });
 

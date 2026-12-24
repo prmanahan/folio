@@ -18,8 +18,7 @@
 
   function emptyForm(): SkillInput {
     return {
-      skill_name: '', category: '', years_experience: 0,
-      last_used: '', self_rating: 3, evidence: '', honest_notes: '',
+      skill_name: '', category: '', evidence: '', honest_notes: '',
     };
   }
 
@@ -50,9 +49,6 @@
     form = {
       skill_name: item.skill_name,
       category: item.category,
-      years_experience: item.years_experience,
-      last_used: item.last_used,
-      self_rating: item.self_rating,
       evidence: item.evidence,
       honest_notes: item.honest_notes,
     };
@@ -102,7 +98,6 @@
   const cardStyle = 'background: var(--nb-bg2); border: 1px solid var(--nb-border); border-radius: 0.5rem; padding: 1rem 1.25rem; display: flex; align-items: flex-start; gap: 1rem; margin-bottom: 0.5rem; cursor: pointer; transition: border-color 0.15s, background 0.15s;';
   const cardBodyStyle = 'flex: 1; min-width: 0;';
   const cardTitleStyle = 'font-size: 0.9375rem; font-weight: 500; color: var(--nb-text);';
-  const cardMetaStyle = 'font-size: 0.75rem; color: var(--nb-text2); margin-top: 0.1875rem;';
   const cardActionsStyle = 'display: flex; gap: 0.5rem; align-items: center;';
   const actionBtnStyle = 'padding: 0.375rem 0.625rem; background: transparent; border: 1px solid var(--nb-border); border-radius: 0.25rem; color: var(--nb-text3); font-size: 0.75rem; cursor: pointer;';
   const tagPillStyle = 'display: inline-block; font-size: 0.6875rem; padding: 0.125rem 0.4375rem; border-radius: 0.1875rem; background: var(--nb-bg4); border: 1px solid var(--nb-border); color: var(--nb-text2); margin-top: 0.375rem; margin-right: 0.25rem;';
@@ -126,7 +121,6 @@
       <div style={cardStyle}>
         <div style={cardBodyStyle}>
           <div style={cardTitleStyle}>{item.skill_name}</div>
-          <div style={cardMetaStyle}>{item.category} · {item.years_experience} yr{item.years_experience !== 1 ? 's' : ''} · Rating: {item.self_rating}/5</div>
           {#if item.category}
             <span style={tagPillStyle}>{item.category}</span>
           {/if}
@@ -163,26 +157,14 @@
             <input id="field-skill-name" class="nb-input" bind:value={form.skill_name} />
           </div>
           <div>
-            <label class="nb-label" for="field-category">Category</label>
+            <label class="nb-label" for="field-category">Area</label>
             <input id="field-category" class="nb-input" bind:value={form.category} />
-          </div>
-          <div>
-            <label class="nb-label" for="field-years-experience">Years Experience</label>
-            <input id="field-years-experience" type="number" class="nb-input" bind:value={form.years_experience} />
-          </div>
-          <div>
-            <label class="nb-label" for="field-last-used">Last Used</label>
-            <input id="field-last-used" class="nb-input" bind:value={form.last_used} />
           </div>
         </div>
       </FormSection>
 
       <FormSection title="AI Context" tier="ai">
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.875rem;">
-          <div style="grid-column: 1 / -1;">
-            <label class="nb-label" for="field-self-rating">Self Rating: {form.self_rating}/5</label>
-            <input id="field-self-rating" type="range" min="1" max="5" class="nb-input" style="padding: 0; height: auto; accent-color: var(--nb-gold);" bind:value={form.self_rating} />
-          </div>
           <div style="grid-column: 1 / -1;">
             <label class="nb-label" for="field-evidence">Evidence</label>
             <textarea id="field-evidence" class="nb-input" rows="4" bind:value={form.evidence}></textarea>

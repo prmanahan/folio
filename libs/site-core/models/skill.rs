@@ -6,8 +6,6 @@ pub struct SkillPublic {
     pub id: i64,
     pub skill_name: String,
     pub category: String,
-    pub years_experience: i64,
-    pub last_used: String,
 }
 
 impl SkillPublic {
@@ -16,17 +14,12 @@ impl SkillPublic {
             id: row.get("id")?,
             skill_name: row.get("skill_name")?,
             category: row.get("category")?,
-            years_experience: row.get("years_experience")?,
-            last_used: row.get("last_used")?,
         })
     }
 }
 
 pub fn list_public(conn: &Connection) -> Result<Vec<SkillPublic>, rusqlite::Error> {
-    let mut stmt = conn.prepare(
-        "SELECT id, skill_name, category, years_experience, last_used
-         FROM skills ORDER BY category ASC, years_experience DESC",
-    )?;
+    let mut stmt = conn.prepare("SELECT id, skill_name, category FROM skills ORDER BY id ASC")?;
     let rows = stmt.query_map([], SkillPublic::from_row)?;
     rows.collect()
 }
@@ -64,18 +57,28 @@ impl SkillFull {
 pub struct SkillInput {
     pub skill_name: String,
     pub category: String,
+    // The three defaults match the column defaults in
+    // migrations/001_initial_schema.sql. An update that omits them writes
+    // these values over whatever the row held.
+    #[serde(default)]
     pub years_experience: i64,
+    #[serde(default)]
     pub last_used: String,
+    #[serde(default = "default_self_rating")]
     pub self_rating: i64,
     pub evidence: String,
     pub honest_notes: String,
+}
+
+fn default_self_rating() -> i64 {
+    3
 }
 
 pub fn list_all(conn: &Connection) -> Result<Vec<SkillFull>, rusqlite::Error> {
     let mut stmt = conn.prepare(
         "SELECT id, created_at, skill_name, category, years_experience, last_used,
                 self_rating, evidence, honest_notes
-         FROM skills ORDER BY category ASC, years_experience DESC",
+         FROM skills ORDER BY id ASC",
     )?;
     let rows = stmt.query_map([], SkillFull::from_row)?;
     rows.collect()

@@ -28,8 +28,8 @@ pub fn seed_test_data(conn: &Connection) -> Result<(), rusqlite::Error> {
         VALUES ('Meridian Systems', 'Software Architect', 'Vancouver, BC', '2022-01', NULL, 1, 'Event processing platform.', '[\"Designed event-driven architecture\"]', 1);
 
         INSERT INTO skills (skill_name, category, years_experience, last_used)
-        VALUES ('Java', 'strong', 12, '2024'),
-               ('Rust', 'moderate', 2, '2026');
+        VALUES ('Java', 'Languages', 12, '2024'),
+               ('Rust', 'Languages', 2, '2026');
 
         INSERT INTO education (degree, institution, location, start_year, end_year)
         VALUES ('BSc Computer Science', 'University of British Columbia', 'Vancouver, BC', '2010', '2014');

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, mockPublicApi, PROFILE_NAME, SEEDED_PROFILE } from './fixtures';
+import { test, expect, mockPublicApi, PROFILE_NAME, REALISTIC_SKILLS, SEEDED_PROFILE } from './fixtures';
 
 test.describe('Accessibility — home page', () => {
   test.beforeEach(async ({ page }) => {
@@ -191,9 +191,7 @@ test.describe('Accessibility — home page', () => {
     // Override skills mock to ensure banner content renders
     await page.route('**/api/skills', (route) =>
       route.fulfill({
-        json: [
-          { id: 1, skill_name: 'Rust', category: 'strong', years_experience: 5, last_used: '2026' },
-        ],
+        json: REALISTIC_SKILLS,
       })
     );
     await page.goto('/');
@@ -208,10 +206,7 @@ test.describe('Accessibility — home page', () => {
     // Override skills mock to provide actual data so the banner renders
     await page.route('**/api/skills', (route) =>
       route.fulfill({
-        json: [
-          { id: 1, skill_name: 'Rust', category: 'strong', years_experience: 5, last_used: '2026' },
-          { id: 2, skill_name: 'TypeScript', category: 'moderate', years_experience: 4, last_used: '2025' },
-        ],
+        json: REALISTIC_SKILLS,
       })
     );
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -338,6 +333,20 @@ test.describe('Accessibility — Resume page', () => {
       }
     }
     expect(criticalOrSerious).toHaveLength(0);
+  });
+
+  test('resume page with a full skills list and patents passes axe, contrast included', async ({ page }) => {
+    await page.route('**/api/skills', (route) => route.fulfill({ json: REALISTIC_SKILLS }));
+    await page.goto('/resume');
+    await expect(page.locator('#patents')).toBeVisible();
+    await expect(page.getByTestId('skills-pill-matrix').getByRole('listitem')).toHaveCount(44);
+
+    const results = await new AxeBuilder({ page })
+      .include('#skills')
+      .include('#patents')
+      .withTags(['wcag2a', 'wcag2aa'])
+      .analyze();
+    expect(results.violations).toEqual([]);
   });
 
   test('resume sections have semantic headings', async ({ page }) => {

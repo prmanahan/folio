@@ -18,7 +18,7 @@
  *
  * Response shapes come from the backend route handlers' serde structs:
  *  - public: libs/site-core/models/{experience,education,faq,skill}.rs (ExperiencePublic,
- *    Education, FaqSuggestion, SkillPublic); profile and links as already pinned below.
+ *    Education, FaqSuggestion, SkillPublic {id, skill_name, category}, and the patents shape from the task #5142 contract); profile and links as already pinned below.
  *  - admin: libs/site-core/auth.rs (LoginResponse {token, expires_at}; 401 body {"error": msg}),
  *    libs/site-core/routes/admin/dashboard.rs (DashboardCounts), libs/site-core/models/skill.rs
  *    (SkillFull for responses, SkillInput for request bodies).
@@ -71,7 +71,31 @@ export const SEEDED_LINKS = [
   { id: 5, label: 'Email', url: 'mailto:alex@example.com', icon: 'mail', sort_order: 3 },
 ];
 
-export const SEEDED_SKILLS: { id: number; skill_name: string; category: string; years_experience: number; last_used: string }[] = [];
+export const SEEDED_SKILLS: { id: number; skill_name: string; category: string }[] = [];
+
+/** The long name quoted by task #5142: the widest pill the page has to wrap at 320px. */
+export const LONG_SKILL_NAME =
+  'Security architecture (authentication and authorization at the edge and the API gateway, mTLS between services)';
+
+/** 44 invented skills in 7 areas, the shape and size of the real list. Areas arrive in non-alphabetical order. */
+export const REALISTIC_AREAS: [string, string[]][] = [
+  ['Languages', ['Rust', 'Java', 'TypeScript', 'Python', 'Go', 'SQL', 'Shell scripting']],
+  ['Architecture', ['Distributed systems', 'Domain-driven design', 'Event-driven architecture', 'API design', 'Data modelling', 'Migration planning', 'Architecture decision records']],
+  ['Security', [LONG_SKILL_NAME, 'Threat modelling', 'Secrets management', 'Dependency auditing', 'OAuth and OpenID Connect', 'Least-privilege access design']],
+  ['Delivery', ['Continuous integration', 'Continuous delivery', 'Release engineering', 'Trunk-based development', 'Test automation', 'Build systems', 'Developer platforms']],
+  ['Cloud and infrastructure', ['Kubernetes', 'Docker', 'Infrastructure as code', 'Observability', 'Fly.io', 'Linux']],
+  ['Data', ['PostgreSQL', 'SQLite', 'Kafka', 'Elasticsearch', 'Schema migration']],
+  ['AI-assisted development', ['Agent orchestration', 'Prompt design', 'Evaluation harnesses', 'Model Context Protocol', 'Retrieval pipelines', 'Guardrail design']],
+];
+
+export const REALISTIC_SKILLS = REALISTIC_AREAS.flatMap(([category, names]) => names.map((skill_name) => ({ skill_name, category })))
+  .map((skill, i) => ({ id: i + 1, ...skill }));
+
+/** GET /api/patents shape (task #5142 contract), invented content. */
+export const SEEDED_PATENTS = [
+  { id: 1, number: 'US 0,000,001 B1', title: 'Example invention for remote software setup', granted: '2001', assignee: 'Example Corp' },
+  { id: 2, number: 'US 0,000,002 B2', title: 'Second example invention', granted: '2002', assignee: 'Example Corp' },
+];
 
 /** ExperiencePublic (libs/site-core/models/experience.rs). */
 export const SEEDED_EXPERIENCE = [
@@ -125,6 +149,9 @@ export async function mockPublicApi(page: Page): Promise<void> {
   await page.route('**/api/education', (route) =>
     route.fulfill({ json: SEEDED_EDUCATION })
   );
+  await page.route('**/api/patents', (route) =>
+    route.fulfill({ json: SEEDED_PATENTS })
+  );
   await page.route('**/api/faq/suggestions', (route) =>
     route.fulfill({ json: SEEDED_FAQ_SUGGESTIONS })
   );
@@ -176,14 +203,12 @@ export type AdminStore = { skills: SkillRow[]; lastBody: unknown };
 /** Why a skill body does not match SkillInput (libs/site-core/models/skill.rs), or null when it does. */
 function skillInputError(body: unknown): string | null {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return 'body is not an object';
-  const strings = ['skill_name', 'category', 'last_used', 'evidence', 'honest_notes'];
-  const ints = ['years_experience', 'self_rating']; // i64 in Rust: a JSON integer
+  const strings = ['skill_name', 'category', 'evidence', 'honest_notes'];
   const rec = body as Record<string, unknown>;
   // Exact key set. (serde would ignore an extra key; the mock is stricter so a UI drift shows.)
   const keys = Object.keys(rec).sort().join(',');
-  if (keys !== [...strings, ...ints].sort().join(',')) return `keys are ${keys}`;
+  if (keys !== [...strings].sort().join(',')) return `keys are ${keys}`;
   for (const k of strings) if (typeof rec[k] !== 'string') return `${k} is not a string`;
-  for (const k of ints) if (typeof rec[k] !== 'number' || !Number.isInteger(rec[k])) return `${k} is not an integer`;
   return null;
 }
 
@@ -234,7 +259,8 @@ export async function mockAdminApi(page: Page): Promise<AdminStore> {
       if (bad) return route.fulfill({ status: 422, body: `Failed to deserialize the JSON body: ${bad}` });
       if (method === 'POST') {
         store.lastBody = body;
-        const row: SkillRow = { id: nextId++, created_at: '2026-01-01T00:00:00Z', ...body };
+        // The three columns the UI no longer sends take their column defaults (migrations/001).
+        const row: SkillRow = { id: nextId++, created_at: '2026-01-01T00:00:00Z', years_experience: 0, last_used: '', self_rating: 3, ...body };
         store.skills.push(row);
         return route.fulfill({ status: 201, json: row });
       }
