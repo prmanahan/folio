@@ -7,7 +7,7 @@ form: full
 base: 87d9ebcca0143e2177de458cd7d94904938a51cb
 specs:
   - path: docs/specs/2026-11-18-live-lists-and-blog-move.md
-    spec_version: 2791887aeb8266df9d1e00621a7cd89c11a41f20 blob 4e8af5ed0aa02d44aa01aafbaad9d861070c5705
+    spec_version: a9185abf86a43cc35ae8aeb054933ddaa771095a blob 489acd863eacd4fb01f4b656e37e33db074b14fe
 ---
 
 # Plan: live projects and articles lists, and the blog move to mnemra.dev
@@ -18,17 +18,22 @@ This plan implements folio task #4853 in two merges. The folio server will fetch
 
 It follows the locked spec `docs/specs/2026-11-18-live-lists-and-blog-move.md`:
 
-- lock commit `2791887aeb8266df9d1e00621a7cd89c11a41f20`
-- blob `4e8af5ed0aa02d44aa01aafbaad9d861070c5705`
+- lock commit `a9185abf86a43cc35ae8aeb054933ddaa771095a`
+- blob `489acd863eacd4fb01f4b656e37e33db074b14fe`
+- first lock, which this plan was written against: commit `2791887aeb8266df9d1e00621a7cd89c11a41f20`, blob `4e8af5ed0aa02d44aa01aafbaad9d861070c5705`
+
+The spec's 2026-12-28 gap-closure text is later than this pin and changes no requirement.
 
 Form: **full**. This plan does not use the short form.
 
-**Lock test, run 2026-11-19 in this worktree:**
+**Lock test, run 2026-11-19 in this worktree, against the first lock:**
 
 - **Limb 1:** `git rev-parse -q --verify 'refs/tags/brief/live-lists-and-blog-move/spec-locked^{commit}'` printed `2791887aeb8266df9d1e00621a7cd89c11a41f20`.
 - **Limb 2:** `git diff --stat 'refs/tags/brief/live-lists-and-blog-move/spec-locked' -- <path>` printed nothing. The blob is `4e8af5ed0aa02d44aa01aafbaad9d861070c5705` both at the tag and at `HEAD`. Both are from `git rev-parse`.
   - ⚠ This session's shell did not surface the exit status of `git diff --quiet`. That command printed nothing even for a file that has drifted (the old projects spec, below). Limb 2 therefore rests on the empty `--stat` and the matching blobs.
   - Positive control for `--stat`: the same command on the old projects spec printed `32 +++---`.
+
+**Lock test, re-run 2026-12-28 for the re-pin, before the gap-closure edit:** limb 1 printed `a9185abf86a43cc35ae8aeb054933ddaa771095a`. Limb 2's `--stat` printed nothing, and the blob was `489acd863eacd4fb01f4b656e37e33db074b14fe` both at the tag and at `HEAD`. Positive control: `--stat` against the first lock commit was not empty.
 
 **Spec set.** `git ls-files -- 'docs/specs/2026-11-18-live-lists-and-blog-move.md' 'docs/specs/2026-11-18-live-lists-and-blog-move--*.md'` lists one file, so the set has one member. `git tag -l 'brief/live-lists-and-blog-move/*'` lists the `intent-locked`, `frame-locked` and `spec-locked` tags.
 
@@ -41,7 +46,7 @@ That file belongs to another feature, so it is not in this set's `ls-files` enum
 - Frame `docs/intent/live-lists-and-blog-move-frame.md`: tag `frame-locked`, commit `17a7e70512b069f8033473468c5d18eb5169ed3e`. `--stat` against its tag is empty.
 - Intake `docs/intent/live-lists-and-blog-move.md`: tag `intent-locked`, commit `73e4ffb2045798a0c260e984fad289db45d754fa`. `--stat` against its tag is empty.
 
-**Adopted text.** The old projects spec's adopted clauses are read from blob `32f66b7547095822efe8a2418465850265c973c3`. That is the file at the spec's lock commit `2791887` and at base `87d9ebc`. It is not the blob at that spec's tag, `2c5c937ad34a8f578baffe2f790b114a93f01e03` (D21, SG3).
+**Adopted text.** The old projects spec's adopted clauses are read from blob `32f66b7547095822efe8a2418465850265c973c3`. That is the file at the spec's first lock commit `2791887` and at base `87d9ebc`. It is not the blob at that spec's tag, `2c5c937ad34a8f578baffe2f790b114a93f01e03` (D21, SG3).
 
 **Spec amendments after spec-exit (2026-12-15).** T13, T18, T19, T20, D16 and SG1 also follow the spec as amended after merge 2 landed. The amendments cover:
 
@@ -50,9 +55,9 @@ That file belongs to another feature, so it is not in this set's `ls-files` enum
 - the feed-order safeguard note;
 - the 48 h no-deploy window for SC-1 and SC-14, with its open point, qualifying runs, closing rule and restart rule.
 
-The amended spec is pinned by blob `04195e5dac66c6c07cdaceee3f90a42ab609ff73`. Its commits are not pinned, because the rebase-merge rewrites them. ⚠ That text fails lock-test limb 2: run on 2026-12-15, `git diff --quiet` against `spec-locked` exited 1 for it and 0 for `main` at `806291c`. The lock tag is re-cut on the batched merge's commit after Peter confirms the amended spec (Peter, 2026-12-15: "Light: you confirm, I re-lock (Recommended)"). Until then the frontmatter pin above stays at the original lock (SG7).
+That text is blob `04195e5dac66c6c07cdaceee3f90a42ab609ff73`. It was not locked when this plan took it up: run on 2026-12-15, `git diff --quiet` against `spec-locked` exited 1 for it and 0 for `main` at `806291c`. It was locked later that day. Peter confirmed it (brain activity 14764), and the lead re-cut the lock tag on the batched merge's commit `5918206772723c61ffba0c06bede0f301b5b01d3` (brain activity 14791; SG7).
 
-**Spec amendment after spec-exit (2026-12-28).** T19, T20, D16 and SG6 also follow the spec as amended on Peter's ruling of that date (brain activity 16092): SC-1's staged reading is dropped and signed as the known gap "Description change not seen live". That text is blob `489acd863eacd4fb01f4b656e37e33db074b14fe`.
+**Spec amendment after spec-exit (2026-12-28).** T19, T20, D16 and SG6 also follow the spec as amended on Peter's ruling of that date (brain activity 16092): SC-1's staged reading is dropped and signed as the known gap "Description change not seen live". That text is blob `489acd863eacd4fb01f4b656e37e33db074b14fe`. It is locked: the lock tag was re-cut on its commit `a9185abf86a43cc35ae8aeb054933ddaa771095a` on 2026-12-28, and the frontmatter pin above names it.
 
 ## Base re-check (go/no-go)
 
@@ -733,6 +738,8 @@ Every merge to `main` deploys (`.github/workflows/deploy.yml`, no path filter). 
     - Superseded because the look-back was measured on 2026-12-15 and is not available. `fly logs -a folio-prmanahan --no-tail`, and the same with `--json`, each returned exactly 100 entries spanning about 78 minutes, so T18's marker lines were unreachable. This measures the `fly logs` instrument, not Fly's retention. PK-2 stays unverified. Peter signed the known gap "PK-2 look-back not available" after spec-exit, on 2026-12-15.
   - **Intake SC-1 (superseded 2026-12-28; no longer a criterion).** The original criterion read: "After a GitHub description change with no deploy, a freshness read made 24 h or more later wakes the machine. A second read, once the refresh bound has passed, shows a `projects` time later than the change, and `/projects` shows it. (D16)" The Order criterion went with it: "Peter makes SC-1's description change at the open point, before the first daily run. SC-1's two reads are taken after SC-14's second qualifying run. (First real run, "The window"; D16)" The Closes criterion also waited until "SC-1's second read is recorded".
     - Superseded because Peter ruled the staged test not worth running (2026-12-28, brain activity 16092): "add this as a risk and instead when an actual change to description occurs run a comparison against the the exist repos and the folio record of it on the site. its not worth testing IMO at this point". He signed the known gap "Description change not seen live", which carries the parked comparison (brain task #5159).
+    - Observed 2026-12-28, after that ruling, so the parked comparison is done (brain #5159, activity 16252). The spec's known-gap entry states the basis for closing the gap. Peter changed the description of `prmanahan/brain` (was empty) on GitHub at 2026-12-28T17:06:50Z. At 17:07:14Z the live list still showed it empty (`projects` time 2026-12-28T17:04:54.162Z). At 17:15:35Z it showed the new text, `projects` time 2026-12-28T17:15:09.835Z, still Fly v87, with no release in between. All 8 repos matched GitHub.
+      - Scope limit: that refresh was the one a server start makes (`started_at` 2026-12-28T17:15:09.778Z). The timer refresh on a server that stays running was not observed live; only automated tests cover it.
 - **Test Expectations:** none.
 - **Anchors:** D16
 
@@ -776,7 +783,7 @@ Every merge to `main` deploys (`.github/workflows/deploy.yml`, no path filter). 
 | D18 | **`rcgen` and the guard.** `rcgen` is a dev-dependency of `site-core` only, with default features off, a crypto provider already in `Cargo.lock`, no `pem`, and keys in memory only. Its acceptance is the measured lockfile delta, not a named provider (SG4). `scripts/check-dev-only.sh <package>` replaces the chrono script in T9, with the `rcgen` steps in both test jobs. | Peter's answer and Warden's conditions, in the spec's TLS-harness row. | Spec Decision levels, "TLS test harness for R-2 to R-5". |
 | D19 | **Mutation gate: not in force.** The targets named per task are convention. No mutation tool is wired: `grep -i 'mutant\|stryker'` over `justfile`, `frontend/package.json`, `.github/workflows/*.yml` and `Cargo.toml` printed nothing, while the same files' `coverage` hit `justfile:68`. | No timed run has priced a gate, and none is wired, so a target named here enforces nothing. | *P-TDDPairs:* "until then, never report a mutation gate as in force." |
 | D20 | **The P-RustDefault departure is recorded in `CLAUDE.md`**, in T13, beside the code that deviates and in the same delivery. | The spec routes this to the plan (DSP-56). | *P-RustDefault:* "Once a departure is granted, it is recorded where the deviation lives — in that project's own instructions." |
-| D21 | **Adopted clauses are read from blob `32f66b7`.** That is `docs/specs/2026-11-11-projects-from-github.md` at the spec's lock commit `2791887` and at base. It is not the blob at that spec's tag (`2c5c937`). The adopted R-4 lone-surrogate rule, R-8 no-twin rule and R-12 preamble sentence exist only in `32f66b7`, so it is the only reading in which every clause the spec adopts exists (SG3). | An implementer reading the tag's blob would miss three adopted rules, and the no-twin and preamble criteria in T9 and T11 would have no source. | *P-PreserveDecisionSpace:* "A provenance fact is copied verbatim from its source." Spec `## Purpose`, the adopted-clause list. |
+| D21 | **Adopted clauses are read from blob `32f66b7`.** That is `docs/specs/2026-11-11-projects-from-github.md` at the spec's first lock commit `2791887` and at base. It is not the blob at that spec's tag (`2c5c937`). The adopted R-4 lone-surrogate rule, R-8 no-twin rule and R-12 preamble sentence exist only in `32f66b7`, so it is the only reading in which every clause the spec adopts exists (SG3). | An implementer reading the tag's blob would miss three adopted rules, and the no-twin and preamble criteria in T9 and T11 would have no source. | *P-PreserveDecisionSpace:* "A provenance fact is copied verbatim from its source." Spec `## Purpose`, the adopted-clause list. |
 
 ## Sequencing
 
@@ -879,8 +886,10 @@ None became a task by inference. These are for the lead.
   **Resolved 2026-12-15: the spec adopted the recommendation.** Its First real run, "The window", now says it "**Closes** at the first moment all three hold: 48 hours have passed since the open point, a qualifying pair exists, and SC-1's second read is recorded". It also says "A new `fly releases` entry before the window closes voids any SC-14 pair or SC-1 reading that spans it, and restarts the window: that release becomes the new open point, the 48 hours count from it, and Peter makes SC-1's description change again there." T19 carries both as its Closes and Restart criteria.
 
   **Superseded in part 2026-12-28:** the SC-1 clauses quoted above left the spec and T19 when Peter dropped the staged SC-1 reading (brain activity 16092). The rest of the resolution stands.
-- **SG7: the amended spec is not locked.** The 2026-12-15 amendments (Purpose) put the spec at blob `04195e5dac66c6c07cdaceee3f90a42ab609ff73`, which drifts from `brief/live-lists-and-blog-move/spec-locked`. `git diff --quiet` against the tag exits 1, so lock-test limb 2 fails. This plan's edits to T13, T18, T19, T20, D16 and SG1 follow that unlocked text. The frontmatter pin stays at the original lock until a new lock tag exists.
+- **SG7: the amended spec was not locked when this plan took it up (resolved).** The 2026-12-15 amendments (Purpose) put the spec at blob `04195e5dac66c6c07cdaceee3f90a42ab609ff73`, which then drifted from `brief/live-lists-and-blog-move/spec-locked`: `git diff --quiet` against the tag exited 1, so lock-test limb 2 failed. This plan's edits to T13, T18, T19, T20, D16 and SG1 followed that text before it was locked, and the frontmatter pin stayed at the first lock.
 
   **Recommendation:** when the amendment lands, Puck re-cuts the spec's lock tag, and the plan's `spec_version` is re-pinned to it. Until then, the lead states the decomposer's lock confirmation for the amended text by path.
 
   **Ruled 2026-12-15 (Peter: "Light: you confirm, I re-lock (Recommended)").** The lead re-cuts `brief/live-lists-and-blog-move/spec-locked` on the batched merge's commit after Peter confirms the amended spec. SG7 resolves when that tag exists. The plan's `spec_version` is re-pinned to the new tag's commit and blob in the next plan edit after that, not in a separate commit that would cause a deploy.
+
+  **Resolved.** The 2026-12-15 text was locked that day at commit `5918206772723c61ffba0c06bede0f301b5b01d3` (Purpose). The tag moved again on 2026-12-28, to commit `a9185abf86a43cc35ae8aeb054933ddaa771095a`, blob `489acd863eacd4fb01f4b656e37e33db074b14fe`. `spec_version` was re-pinned to that commit and blob on 2026-12-28.
