@@ -455,6 +455,32 @@
 	}
 
 	/* ============================================================
+	   Phone — below 768px (#5143)
+	   The stacked column is taller than the hero's fixed height. Centring it
+	   there pushed both ends outside the box, where `overflow: hidden` made
+	   them unreachable. Scroll inside the box instead, so the height ceiling
+	   and the banner position stay as they are. The auto margin still centres
+	   content that does fit, and drops to 0 when it does not.
+	   ============================================================ */
+	@media (max-width: 767px) {
+		.hero {
+			justify-content: flex-start;
+			overflow: hidden auto;
+		}
+
+		.hub {
+			margin-block: auto;
+		}
+	}
+
+	/* Narrow phones: the one-line name is wider than the screen at 2.25rem. */
+	@media (max-width: 384px) {
+		.hero-name {
+			font-size: 9vw;
+		}
+	}
+
+	/* ============================================================
 	   Tablet — 768px+: two-column layout
 	   ============================================================ */
 	@media (min-width: 768px) {

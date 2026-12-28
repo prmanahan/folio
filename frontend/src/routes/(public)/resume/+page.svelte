@@ -133,6 +133,11 @@
 		border-bottom: 1px solid var(--color-border-subtle);
 	}
 
+	/* Keeps the Experience divider off the last row of skill pills. */
+	#skills {
+		margin-bottom: 2.5rem;
+	}
+
 	.loading {
 		padding: 3rem 0;
 	}

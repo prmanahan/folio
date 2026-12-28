@@ -107,6 +107,48 @@ test.describe('hero hub vertical overflow regression (task #382)', () => {
     });
   }
 
+  // #5143: the checks above measure the .hero box, whose height is fixed in CSS, so they pass while
+  // its content is clipped inside it. These measure the content. The wheel stands in for a swipe:
+  // unlike scrollIntoView, it cannot scroll an `overflow: hidden` box.
+  const PHONES = [
+    { width: 390, height: 844 },
+    { width: 375, height: 667 },
+    { width: 320, height: 568 },
+  ];
+  for (const vp of PHONES) {
+    test(`name and Contact card are not cut off at ${vp.width}×${vp.height}`, async ({ page }) => {
+      await mockLiveProfile(page);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.setViewportSize(vp);
+      await page.goto('/');
+      await expect(page.locator('.banner-track')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+
+      // The name, measured on its characters (nowrap text can run past its own box).
+      const header = (await page.locator('header').boundingBox())!;
+      const chars = await page.locator('.hero-name .char').evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect()).map((r) => ({ top: r.top, left: r.left, right: r.right })),
+      );
+      expect(Math.min(...chars.map((c) => c.top)), 'name top, below the header').toBeGreaterThanOrEqual(header.y + header.height);
+      expect(Math.min(...chars.map((c) => c.left)), 'name left edge').toBeGreaterThanOrEqual(0);
+      expect(Math.max(...chars.map((c) => c.right)), 'name right edge').toBeLessThanOrEqual(vp.width);
+
+      // Swipe up over the hero until the whole Contact card is above the skills strip.
+      await page.mouse.move(vp.width / 2, vp.height / 2);
+      await expect
+        .poll(async () => {
+          await page.mouse.wheel(0, 150);
+          const card = (await page.getByTestId('card-contact').boundingBox())!;
+          const banner = (await page.locator('.skills-banner').boundingBox())!;
+          return Math.round(card.y + card.height - banner.y);
+        }, { message: 'px of the Contact card hidden under the skills strip', timeout: 5000 })
+        .toBeLessThanOrEqual(0);
+      const card = (await page.getByTestId('card-contact').boundingBox())!;
+      expect(card.y, 'card top, below the header').toBeGreaterThanOrEqual(header.y + header.height);
+      expect(card.x + card.width, 'card right edge').toBeLessThanOrEqual(vp.width);
+    });
+  }
+
   // #5142 F2: with 44 skills the conveyor has to stay readable. Speed = half the track / duration.
   for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
     test(`banner scrolls at a readable speed with 44 skills at ${vp.width}px`, async ({ page }) => {
