@@ -6,11 +6,11 @@
  * no ADMIN_PASSWORD and no token.
  *
  * Every spec imports `test` and `expect` from here, not from `@playwright/test`. `test` carries an
- * auto fixture that registers a catch-all `**\/api/**` route first (so every specific mock, registered
- * later, wins), answers any call that reaches it with 599, and fails the test after it ends, naming
+ * auto fixture that registers a catch-all `**\/api/**` route on the browser context, so popups are
+ * covered too (every `page.route` mock takes precedence over it), answers any call that reaches it with 599, and fails the test after it ends, naming
  * the calls. An unmocked `/api/*` call made while the test runs can no longer pass silently (a call
  * the page makes after the test body ends is not seen). `e2e/global-setup.ts` fails the run if a
- * spec imports a value from `@playwright/test` instead, which would skip the guard.
+ * file under `e2e/` takes a value from `@playwright/test` instead, which would skip the guard.
  *
  * SEEDED_PROFILE and SEEDED_LINKS are pinned to the seeded DB ("Alex Rivera"); changes to the seed
  * data require updating them. SEEDED_EXPERIENCE, SEEDED_EDUCATION and SEEDED_FAQ_SUGGESTIONS are
@@ -33,9 +33,9 @@ export { expect };
 /** Names every `/api/*` call no specific mock claimed, then fails the test. See the file header. */
 export const test = base.extend<{ unmockedApiGuard: void }>({
   unmockedApiGuard: [
-    async ({ page }, use) => {
+    async ({ context }, use) => {
       const unmocked: string[] = [];
-      await page.route('**/api/**', (route) => {
+      await context.route('**/api/**', (route) => {
         const req = route.request();
         unmocked.push(`${req.method()} ${req.url()}`);
         return route.fulfill({ status: 599, body: 'unmocked /api call' });
