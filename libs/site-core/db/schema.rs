@@ -485,8 +485,9 @@ mod tests {
     }
 
     /// #5142: a database already at migration 008 holding the old band-category
-    /// skill rows migrates forward, keeps every row and column value, and
-    /// serves them.
+    /// skill rows migrates forward and serves both rows with their id, name and
+    /// category. Of the other columns, only the first row's years and rating are
+    /// checked.
     #[test]
     fn database_with_old_skill_rows_migrates_and_serves() {
         let conn = Connection::open_in_memory().unwrap();

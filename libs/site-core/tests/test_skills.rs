@@ -91,8 +91,25 @@ async fn admin_skill_input_without_years_last_used_and_rating_uses_column_defaul
     created.assert_status(axum::http::StatusCode::CREATED);
     let created: serde_json::Value = created.json();
 
+    // The update starts from a row with no default value in it, so that only a
+    // reset can produce the defaults asserted below.
+    let mut filled = payload.clone();
+    filled["years_experience"] = 7.into();
+    filled["last_used"] = "2024".into();
+    filled["self_rating"] = 5.into();
+    let stored = server
+        .post("/api/admin/skills")
+        .authorization_bearer(&token)
+        .json(&filled)
+        .await;
+    stored.assert_status(axum::http::StatusCode::CREATED);
+    let stored: serde_json::Value = stored.json();
+    assert_eq!(stored["years_experience"], 7);
+    assert_eq!(stored["last_used"], "2024");
+    assert_eq!(stored["self_rating"], 5);
+
     let updated = server
-        .put(&format!("/api/admin/skills/{}", created["id"]))
+        .put(&format!("/api/admin/skills/{}", stored["id"]))
         .authorization_bearer(&token)
         .json(&payload)
         .await;
@@ -104,5 +121,67 @@ async fn admin_skill_input_without_years_last_used_and_rating_uses_column_defaul
         assert_eq!(row["self_rating"], 3);
         assert_eq!(row["evidence"], "kept evidence");
         assert_eq!(row["honest_notes"], "kept notes");
+    }
+}
+
+/// Area names as sent, each with the name to be stored (#5144 L3).
+const PADDED_AREAS: [(&str, &str); 4] = [
+    ("Data ", "Data"),
+    (" Data", "Data"),
+    ("\t Data tools \n", "Data tools"),
+    ("   ", ""),
+];
+
+fn skill_payload(category: &str) -> serde_json::Value {
+    serde_json::json!({
+        "skill_name": "SQL", "category": category,
+        "evidence": "e", "honest_notes": "n",
+    })
+}
+
+/// #5144 L3: create stores the area name trimmed.
+#[tokio::test]
+async fn creating_a_skill_stores_the_trimmed_area_name() {
+    let (server, _state) = common::test_app_with_state();
+    let token = common::admin_login(&server).await;
+    for (sent, want) in PADDED_AREAS {
+        let created: serde_json::Value = server
+            .post("/api/admin/skills")
+            .authorization_bearer(&token)
+            .json(&skill_payload(sent))
+            .await
+            .json();
+        let read: serde_json::Value = server
+            .get(&format!("/api/admin/skills/{}", created["id"]))
+            .authorization_bearer(&token)
+            .await
+            .json();
+        assert_eq!(created["category"], want, "sent {sent:?}");
+        assert_eq!(read["category"], want, "sent {sent:?}");
+    }
+}
+
+/// #5144 L3: update stores the area name trimmed.
+#[tokio::test]
+async fn updating_a_skill_stores_the_trimmed_area_name() {
+    let (server, _state) = common::test_app_with_state();
+    let token = common::admin_login(&server).await;
+    let created: serde_json::Value = server
+        .post("/api/admin/skills")
+        .authorization_bearer(&token)
+        .json(&skill_payload("Languages"))
+        .await
+        .json();
+    let path = format!("/api/admin/skills/{}", created["id"]);
+    for (sent, want) in PADDED_AREAS {
+        let updated: serde_json::Value = server
+            .put(&path)
+            .authorization_bearer(&token)
+            .json(&skill_payload(sent))
+            .await
+            .json();
+        let read: serde_json::Value = server.get(&path).authorization_bearer(&token).await.json();
+        assert_eq!(updated["category"], want, "sent {sent:?}");
+        assert_eq!(read["category"], want, "sent {sent:?}");
     }
 }
