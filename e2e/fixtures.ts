@@ -7,10 +7,11 @@
  *
  * Every spec imports `test` and `expect` from here, not from `@playwright/test`. `test` carries an
  * auto fixture that registers a catch-all `**\/api/**` route on the browser context, so popups are
- * covered too (every `page.route` mock takes precedence over it), answers any call that reaches it with 599, and fails the test after it ends, naming
- * the calls. An unmocked `/api/*` call made while the test runs can no longer pass silently (a call
- * the page makes after the test body ends is not seen). `e2e/global-setup.ts` fails the run if a
- * file under `e2e/` takes a value from `@playwright/test` instead, which would skip the guard.
+ * covered too (every `page.route` mock takes precedence over it), answers any call that reaches it
+ * with 599, and fails the test after it ends, naming the calls. An unmocked `/api/*` call made while
+ * the test runs can no longer pass silently (a call the page makes after the test body ends is not
+ * seen). `e2e/global-setup.ts` fails the run if a file under `e2e/` takes a value from
+ * `@playwright/test` instead, which would skip the guard.
  *
  * SEEDED_PROFILE and SEEDED_LINKS are pinned to the seeded DB ("Alex Rivera"); changes to the seed
  * data require updating them. SEEDED_EXPERIENCE, SEEDED_EDUCATION and SEEDED_FAQ_SUGGESTIONS are
