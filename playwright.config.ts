@@ -32,7 +32,9 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev',
     cwd: './frontend',
-    // Points the dev server's /api proxy at a closed port: an unmocked call cannot reach a local backend.
+    // Points the dev server's /api proxy at a closed port, so an unmocked call cannot reach a local
+    // backend. This holds only when Playwright starts the server: a reused server already on :5173
+    // still proxies to :3000.
     env: { FOLIO_E2E_CLOSED_API: '1' },
     url: 'http://localhost:5173',
     reuseExistingServer: !process.env.CI,

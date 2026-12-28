@@ -4,12 +4,13 @@
  * The unmocked-/api guard lives in the `test` that `e2e/fixtures.ts` exports. A spec that takes
  * `test` from `@playwright/test` (or its alias `playwright/test`) instead runs unguarded and silently
  * green, so this scan fails the run, naming the file, when a source file under `e2e/` names either
- * module in any form that survives compilation: import, re-export, `import()` or `require`.
+ * module in an import, re-export, `import()` or `require`.
  *
  * It reads every JS/TS file at any depth, not only specs. That is a superset of what Playwright
  * collects from `testDir` under its default `testMatch`, and it also reaches helpers a spec imports.
- * Only the two files in EXEMPT are skipped. Not seen: a helper outside `e2e/`, and a module name
- * assembled at run time. This catches mistakes; it is not a sandbox.
+ * Only the two files in EXEMPT are skipped. Not seen: a helper outside `e2e/`, a module name
+ * assembled at run time, and a module name in a bare template literal or in a template literal after
+ * a comment inside `import()`. This catches mistakes; it is not a sandbox.
  *
  * `frontend/scripts/e2e-guard-scan.spec.mjs` pins the forms.
  */
