@@ -94,6 +94,8 @@ pub fn get_by_id(conn: &Connection, id: i64) -> Result<SkillFull, rusqlite::Erro
     )
 }
 
+/// `category` is stored trimmed, on create and update, so that padding cannot
+/// split one area into two headings.
 pub fn create(conn: &Connection, input: &SkillInput) -> Result<SkillFull, rusqlite::Error> {
     conn.execute(
         "INSERT INTO skills (skill_name, category, years_experience, last_used,
@@ -101,7 +103,7 @@ pub fn create(conn: &Connection, input: &SkillInput) -> Result<SkillFull, rusqli
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         rusqlite::params![
             input.skill_name,
-            input.category,
+            input.category.trim(),
             input.years_experience,
             input.last_used,
             input.self_rating,
@@ -124,7 +126,7 @@ pub fn update(
          WHERE id = ?8",
         rusqlite::params![
             input.skill_name,
-            input.category,
+            input.category.trim(),
             input.years_experience,
             input.last_used,
             input.self_rating,
