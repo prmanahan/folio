@@ -156,8 +156,13 @@
 		height: calc(100svh - var(--nav-height) - var(--banner-height));
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
-		overflow: hidden;
+		/* #5143, #5177: the hub can be taller than this fixed height (phones,
+		   upright or sideways, and zoomed laptops). Centring it with
+		   justify-content pushed both ends outside the box, where
+		   `overflow: hidden` made them unreachable. Scroll inside the box
+		   instead; the auto margin on .hub does the centring. */
+		justify-content: flex-start;
+		overflow: hidden auto;
 		padding-top: 2rem;
 		padding-bottom: 2rem;
 	}
@@ -183,6 +188,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2rem;
+		/* Centres content that fits; drops to 0 when it does not. */
+		margin-block: auto;
 	}
 
 	/* ============================================================
@@ -451,25 +458,6 @@
 			opacity: 1;
 			transform: none;
 			animation: none;
-		}
-	}
-
-	/* ============================================================
-	   Phone — below 768px (#5143)
-	   The stacked column is taller than the hero's fixed height. Centring it
-	   there pushed both ends outside the box, where `overflow: hidden` made
-	   them unreachable. Scroll inside the box instead, so the height ceiling
-	   and the banner position stay as they are. The auto margin still centres
-	   content that does fit, and drops to 0 when it does not.
-	   ============================================================ */
-	@media (max-width: 767px) {
-		.hero {
-			justify-content: flex-start;
-			overflow: hidden auto;
-		}
-
-		.hub {
-			margin-block: auto;
 		}
 	}
 

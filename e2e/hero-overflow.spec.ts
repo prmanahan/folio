@@ -114,6 +114,7 @@ test.describe('hero hub vertical overflow regression (task #382)', () => {
     { width: 390, height: 844 },
     { width: 375, height: 667 },
     { width: 320, height: 568 },
+    { width: 844, height: 390 }, // held sideways: two-column layout (#5177)
   ];
   for (const vp of PHONES) {
     test(`name and Contact card are not cut off at ${vp.width}×${vp.height}`, async ({ page }) => {
