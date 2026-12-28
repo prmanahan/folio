@@ -6,6 +6,7 @@ use axum::routing::any;
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::error::AppError;
+use crate::middleware::articles_redirect::hex_value;
 
 /// Fallback header CSP for the static fallback, served only when
 /// `csp-header.txt` is unusable (see [`load_csp_header`]).
@@ -34,14 +35,34 @@ pub(crate) struct FromStaticService(pub(crate) HeaderValue);
 /// policy to send, and `text/html` gets its charset. A 304 carries no
 /// `Content-Type` and its headers update the cached response, so a 304 with a
 /// weaker CSP would downgrade the cached page; non-SvelteKit HTML would
-/// otherwise miss the policy too. This sets no CSP header itself. No path gets
-/// special caching handling.
+/// otherwise miss the policy too. This sets no CSP header itself.
+///
+/// Every HTML page also gets `Cache-Control: no-cache` (#5147): a stored page
+/// is revalidated before reuse, so it cannot outlive a deploy. Other files get
+/// no `Cache-Control` here.
 async fn mark_static_response(
     State(policy): State<HeaderValue>,
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
-    let mut response = next.run(request).await;
+    let uri = request.uri().clone();
+    let mut response = next.clone().run(request).await;
+    // A 304 names no `Content-Type`. An unconditional GET of the same URI asks
+    // the file service what the revalidated copy is, so its resolution of the
+    // path is not repeated here. GET even for a HEAD: the two resolve
+    // differently for a NUL byte and for an unreadable file.
+    let is_html = if response.status() == StatusCode::NOT_MODIFIED {
+        let mut probe = axum::extract::Request::default();
+        *probe.uri_mut() = uri;
+        has_html_content_type(&next.run(probe).await)
+    } else {
+        has_html_content_type(&response)
+    };
+    if is_html {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    }
     // Exact match only: other content types, and values that already name a
     // charset, are left alone.
     if response
@@ -56,6 +77,71 @@ async fn mark_static_response(
     }
     response.extensions_mut().insert(FromStaticService(policy));
     response
+}
+
+/// True for the `text/html` the file service sends, with or without parameters.
+fn has_html_content_type(response: &Response) -> bool {
+    response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|v| v.as_bytes().starts_with(b"text/html"))
+}
+
+/// True when a request path names something under `/_app/`, the frontend's
+/// build output. The path is read as `ServeDir` reads it: percent-decoded once
+/// (an invalid escape stays literal), with leading empty and `.` segments
+/// skipped. Some spellings `ServeDir` refuses to resolve count too (`..` or
+/// non-UTF-8 after `_app/`, an encoded leading slash), so none of them answers
+/// with a page.
+fn is_under_app_dir(raw_path: &str) -> bool {
+    let decoded = percent_decode_lenient(raw_path);
+    let mut segments = decoded
+        .split(|&b| b == b'/')
+        .skip_while(|s| s.is_empty() || *s == b".");
+    // A segment must follow `_app`: bare `/_app` is not under it.
+    segments.next() == Some(b"_app".as_slice()) && segments.next().is_some()
+}
+
+/// Percent-decoding that keeps a `%` not followed by two hex digits.
+fn percent_decode_lenient(path: &str) -> Vec<u8> {
+    let mut rest = path.as_bytes();
+    let mut out = Vec::with_capacity(rest.len());
+    while let Some((&first, tail)) = rest.split_first() {
+        let escaped = match (first, tail) {
+            (b'%', [hi, lo, ..]) => hex_value(*hi).zip(hex_value(*lo)),
+            _ => None,
+        };
+        match escaped {
+            Some((hi, lo)) => {
+                out.push(hi << 4 | lo);
+                rest = &tail[2..];
+            }
+            None => {
+                out.push(first);
+                rest = tail;
+            }
+        }
+    }
+    out
+}
+
+/// Runs only when no file matched. Under `/_app/` a miss is a missing build
+/// file, not a client-side route: answer 404, so a page from an older deploy
+/// never receives HTML for one of its modules (#4820). `no-store` keeps a
+/// cache from holding the miss under the asset URL.
+async fn missing_app_file_is_404(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    if is_under_app_dir(request.uri().path()) {
+        return (
+            StatusCode::NOT_FOUND,
+            [(header::CACHE_CONTROL, "no-store")],
+            "Not found",
+        )
+            .into_response();
+    }
+    next.run(request).await
 }
 
 /// Why `csp-header.txt` was not usable.
@@ -119,14 +205,18 @@ async fn api_not_found() -> AppError {
 /// All requests that don't match a route fall through to this service. If the
 /// requested file doesn't exist, it serves `index.html` with 200 so the SPA
 /// router can handle client-side routing (#4718); `.fallback` keeps the
-/// inner service's status, where `.not_found_service` forced 404. Under `/api`
-/// the answer is a JSON 404 instead. Static responses carry the policy from
+/// inner service's status, where `.not_found_service` forced 404. Two
+/// exceptions: under `/api` the answer is a JSON 404, and a missing file under
+/// `/_app/` is a plain-text 404 (#4820). Static responses carry the policy from
 /// `csp-header.txt` (read once, here), or [`STATIC_CSP`] if it is unusable; the
 /// JSON 404 does not (it gets the full policy).
 pub fn static_file_service(static_dir: &str) -> Router {
     let index = format!("{}/index.html", static_dir);
+    let misses = Router::new()
+        .fallback_service(ServeFile::new(index))
+        .layer(axum::middleware::from_fn(missing_app_file_is_404));
     let files = Router::new()
-        .fallback_service(ServeDir::new(static_dir).fallback(ServeFile::new(index)))
+        .fallback_service(ServeDir::new(static_dir).fallback(misses))
         .layer(axum::middleware::from_fn_with_state(
             load_csp_header(static_dir),
             mark_static_response,

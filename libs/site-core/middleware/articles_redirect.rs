@@ -37,7 +37,7 @@ fn strict_percent_decode(path: &str) -> Option<String> {
 }
 
 /// ASCII hex digit to its value; a leading `+` or `-` is not a digit.
-fn hex_value(b: u8) -> Option<u8> {
+pub(crate) fn hex_value(b: u8) -> Option<u8> {
     match b {
         b'0'..=b'9' => Some(b - b'0'),
         b'a'..=b'f' => Some(b - b'a' + 10),
