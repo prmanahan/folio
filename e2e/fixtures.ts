@@ -257,17 +257,19 @@ export async function mockAdminApi(page: Page): Promise<AdminStore> {
       const body = req.postDataJSON();
       const bad = skillInputError(body);
       if (bad) return route.fulfill({ status: 422, body: `Failed to deserialize the JSON body: ${bad}` });
+      // What the backend stores, on create and on update alike: the area name trimmed, and the three columns
+      // the UI no longer sends at their column defaults (SkillInput, libs/site-core/models/skill.rs).
+      const stored = { ...body, category: (body.category as string).trim(), years_experience: 0, last_used: '', self_rating: 3 };
       if (method === 'POST') {
         store.lastBody = body;
-        // The three columns the UI no longer sends take their column defaults (migrations/001).
-        const row: SkillRow = { id: nextId++, created_at: '2026-01-01T00:00:00Z', years_experience: 0, last_used: '', self_rating: 3, ...body };
+        const row: SkillRow = { id: nextId++, created_at: '2026-01-01T00:00:00Z', ...stored };
         store.skills.push(row);
         return route.fulfill({ status: 201, json: row });
       }
       const idx = store.skills.findIndex((s) => s.id === Number(skillId![1]));
       if (idx < 0) return route.fulfill({ status: 404, json: { error: 'Not found' } });
       store.lastBody = body; // only a body that was accepted and applied is recorded
-      store.skills[idx] = { ...store.skills[idx], ...body };
+      store.skills[idx] = { ...store.skills[idx], ...stored };
       return route.fulfill({ json: store.skills[idx] });
     }
     const idx = store.skills.findIndex((s) => s.id === Number(skillId![1]));
