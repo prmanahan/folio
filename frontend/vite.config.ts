@@ -31,7 +31,8 @@ export default defineConfig(({ mode }) => {
 		server: {
 			proxy: {
 				'/api': {
-					target: 'http://localhost:3000',
+					// The root e2e suite sets FOLIO_E2E_CLOSED_API: nothing listens on port 9.
+					target: process.env.FOLIO_E2E_CLOSED_API ? 'http://127.0.0.1:9' : 'http://localhost:3000',
 					changeOrigin: true,
 					configure: (proxy) => {
 						proxy.on('proxyReq', (proxyReq) => {
