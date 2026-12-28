@@ -10,8 +10,9 @@
 
 	// Seamless loop: the track animates translateX(0) → translateX(-50%).
 	// For the loop to be gapless, each half of the track must be wider than the
-	// viewport, so a short list is repeated within a half: at least 40 items, and
-	// 10 copies for fewer than 6 skills.
+	// viewport, so a short list is repeated within a half. 6 or more skills make at
+	// least 40 items. Fewer than 6 get 10 copies, so as few as 10 items (1 skill),
+	// which may not fill a wide screen.
 	let reps = $derived(skills.length < 6 ? 10 : Math.ceil(40 / skills.length));
 	let halfItems = $derived(Array.from({ length: reps }, () => skills).flat());
 
